@@ -1,11 +1,13 @@
 // Rolls shared with the table: rolls made on a sheet go to the sheet's Rolls tab (roll_ in
 // Code.gs), and a die button on every game page opens the latest of them. A roll someone else
 // makes while the page is open pops up beside the button for a moment, and the button counts the
-// ones not looked at yet. Sharing is on unless this browser turns it off. On a sheet, a roll made
+// ones not looked at yet. Sharing is on unless this browser turns it off. While a session is
+// running and this page's rolls are shared, the button and the roll preview carry a green dot. On a sheet, a roll made
 // with real dice can be entered by hand under one of the sheet's stats.
 
 import { ICON, fmt, escTxt, esc, bandOf, watchRolls, armed } from './core.js';
 import { ls, gkey } from './games.js';
+import { parseSession, SESSION_TAB } from './session-model.js';
 
 export const ROLLS_TAB = 'Rolls';
 const PEEK_MS = 7000;
@@ -72,6 +74,9 @@ export function sharedRolls(client, roller) {
     const me = String(client.me || '').toLowerCase();
     return !!me && (r.as ? r.as.toLowerCase() === me : r.who.toLowerCase() === me);
   };
+  // A roll made here now shows to the table: there's a sheet to roll on, it's shared, and a session is running.
+  const toTable = () => !!roller && sharing() && !client.locked && !!client.role &&
+    !!parseSession(client.tab(SESSION_TAB).rows).current;
   const latest = () => rolls().at(-1)?.when || '';
   let open = false;
   let problem = '';
@@ -95,6 +100,13 @@ export function sharedRolls(client, roller) {
     c.hidden = !n;
     c.textContent = n > 9 ? '9+' : String(n);
     btn.setAttribute('aria-label', n ? `Table rolls, ${n} new` : 'Table rolls');
+    drawLive();
+  }
+
+  function drawLive() {
+    const live = toTable();
+    btn.classList.toggle('live', live);
+    btn.title = live ? 'Table rolls (a session is running: your rolls show to the table)' : 'Table rolls';
   }
 
   // The list and its notes are redrawn as rolls come in; the form and the switch below them stay,
@@ -164,7 +176,8 @@ export function sharedRolls(client, roller) {
         draw();
       });
   }
-  panel.addEventListener('change', e => { if (e.target.matches('[data-rshare]')) ls.set(shareKey, e.target.checked); });
+  panel.addEventListener('change', e => { if (e.target.matches('[data-rshare]')) { ls.set(shareKey, e.target.checked); drawLive(); } });
+  client.tab(SESSION_TAB).on(drawLive);
   addEventListener('keydown', e => { if (e.key === 'Escape' && open && !document.getElementById('overlay')) toggle(false); });
 
   store.on(() => {
@@ -199,7 +212,7 @@ export function sharedRolls(client, roller) {
 
   if (roller) watchRolls(roll => {
     if (sharing() && !client.locked && client.role) share(roll);
-  });
+  }, toTable);
 
   // Entered by hand, a roll is shared whatever the switch says: that's what the form is for.
   formBox.addEventListener('submit', async e => {
