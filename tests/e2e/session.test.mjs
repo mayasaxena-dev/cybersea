@@ -1,7 +1,7 @@
 // Browser tests for the Session page, the GM's Share buttons and the crew's NPCs page.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { harness, invite, signIn, until } from './harness.mjs';
+import { harness, invite, polls, signIn, until } from './harness.mjs';
 import { KEYS } from '../fixtures/game.mjs';
 
 const low = s => String(s ?? '').toLowerCase();
@@ -320,6 +320,10 @@ test('the desktop’s Files and Map icons open apps of the viewer’s own', asyn
   await p.$eval('.dicons [data-app="files"]', b => b.click());
   await until(() => p.$eval('[data-app-win="files"]', w => Number(w.style.zIndex) > Number(document.querySelector('[data-app-win="map"]').style.zIndex)));
   assert.equal(await p.$eval('[data-app-win="map"] .wbody', b => b.scrollTop), top, 'the map stays scrolled after a redraw');
+  // Reads that change nothing don't redraw (the fixture game has no NPCs or Rolls tab, so those are missing at every read).
+  await p.$eval('.desktop', d => { d.dataset.same = '1'; });
+  await polls(p, 4);
+  assert.equal(await p.$eval('.desktop', d => d.dataset.same || ''), '1', 'no redraw on reads with no changes');
   // The page itself never scrolls; only what's in the windows does.
   for (const size of [{ width: 1300, height: 700 }, { width: 390, height: 760 }]) {
     await p.setViewportSize(size);

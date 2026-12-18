@@ -368,6 +368,7 @@ for (const t of [NPCS_TAB, 'Map', 'Lore', 'Ship', ROLLS_TAB]) client.tab(t).on((
 for (const t of RULE_TABS) client.tab(t).on(() => { R = gameRules(client); later(render); });
 const characters = () => client.list.filter(t => t.kind === 'character').map(t => t.name);
 client.on(e => {
+  if (e.me || e.key || e.auth) later(render); // signing in or out changes the prompt, notes and the GM's tools
   if (!e.list) return;
   refreshNav(client, 'session');
   const fresh = characters().filter(n => !client.watched.has(n));

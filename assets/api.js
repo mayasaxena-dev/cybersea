@@ -157,7 +157,13 @@ export class TabStore extends Emitter {
     if (!this.loaded) { this.loaded = true; this.emit({ fromServer: true }); }
   }
 
-  markMissing() { this.missing = true; this.emit({ missing: true }); }
+  // Pages redraw on this, so only when the tab has just gone (or was never there): a watched tab
+  // the sheet doesn't have is missing at every read.
+  markMissing() {
+    if (this.missing) return;
+    this.missing = true;
+    this.emit({ missing: true });
+  }
 
   change(prev, next) {
     const { set, del, ren } = diffRows(prev, next);
@@ -436,7 +442,9 @@ export class GameClient extends Emitter {
       for (const [name, t] of Object.entries(r.tabs)) {
         const s = this.tab(name);
         s.name = name;
-        if (t.rows) s.receive(t, r.at); else s.unchanged(r.at);
+        // Rows the same as ours (the sheet forgot it sent them) change nothing, so don't redraw.
+        const same = s.loaded && !s.missing && !!t.d && t.d === s.server.d;
+        if (t.rows && !same) s.receive(t, r.at); else s.unchanged(r.at);
       }
       for (const n of names) if (!got.includes(n.toLowerCase())) this.tab(n).markMissing();
       this.reconcileMe(names, startedAt);
