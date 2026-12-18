@@ -313,6 +313,13 @@ test('the desktop’s Files and Map icons open apps of the viewer’s own', asyn
   await p.reload();
   await p.waitForSelector('[data-app-win="map"] .mapapp');
   assert.notEqual(await p.$eval('[data-app-win="map"]', w => w.style.left), left, 'and stays where it was put');
+  // A redraw keeps where the map is scrolled to (opening Files redraws the desktop, as a read does).
+  await p.setViewportSize({ width: 1300, height: 500 });
+  const top = await until(() => p.$eval('[data-app-win="map"] .wbody', b => { b.scrollTop = 120; return b.scrollTop; }));
+  assert.ok(top > 0, 'the map scrolls in its window');
+  await p.$eval('.dicons [data-app="files"]', b => b.click());
+  await until(() => p.$eval('[data-app-win="files"]', w => Number(w.style.zIndex) > Number(document.querySelector('[data-app-win="map"]').style.zIndex)));
+  assert.equal(await p.$eval('[data-app-win="map"] .wbody', b => b.scrollTop), top, 'the map stays scrolled after a redraw');
   // The page itself never scrolls; only what's in the windows does.
   for (const size of [{ width: 1300, height: 700 }, { width: 390, height: 760 }]) {
     await p.setViewportSize(size);

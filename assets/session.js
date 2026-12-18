@@ -276,6 +276,7 @@ function render() {
   document.title = `${S.current ? '● ' : ''}Session · ${client.game.name || 'Cybersea'}`;
   const live = S.current ? `<b>${escTxt(S.current.title)}</b> · running` : 'No session running';
   if (!store.loaded && !store.missing) { main.innerHTML = '<div class="empty"><span class="gload" data-text="Loading" aria-label="Loading">Loading</span></div>'; return; }
+  const scrolls = keepScrolls();
   main.innerHTML = `
     <div class="sbanner" role="banner"><span class="sdot${S.current ? ' on' : ''}" aria-hidden="true"></span><span class="gtext" data-text="SESSION · shared screen">SESSION · shared screen</span><span class="grow"></span><span>${live}</span></div>
     ${promptHTML()}
@@ -300,7 +301,25 @@ function render() {
   }
   seen = new Set([...S.windows.map(w => w.id), ...appsShown().map(id => `app:${id}`)]);
   placeMap();
+  scrolls();
   requestAnimationFrame(glitchAll);
+}
+// Each render rebuilds the windows, so their bodies would scroll back to the top at every read:
+// note where each one is scrolled to, and the function this returns puts them back.
+function keepScrolls() {
+  const keyOf = body => {
+    const w = body.closest('[data-win],[data-app-win],.drolls');
+    return w && (w.dataset.win != null ? `win:${w.dataset.win}` : w.dataset.appWin != null ? `app:${w.dataset.appWin}` : 'rolls');
+  };
+  const at = new Map();
+  for (const b of main.querySelectorAll('.wbody')) if (b.scrollTop || b.scrollLeft) at.set(keyOf(b), [b.scrollTop, b.scrollLeft]);
+  return () => {
+    if (!at.size) return;
+    for (const b of main.querySelectorAll('.wbody')) {
+      const was = at.get(keyOf(b));
+      if (was) [b.scrollTop, b.scrollLeft] = was;
+    }
+  };
 }
 
 /* ---------- glitching pictures ---------- */
