@@ -356,7 +356,8 @@ function moveHTML(m, i, forceOpen) {
   const a = actions.forMove(m);
   const act = a ? `<button class="chip" data-act="run" data-kind="${a.kind}"${tip(a.label, lock || (a.ok ? '' : a.why))}>${escTxt(a.label)}</button>` : '';
   const lc = !SHIP && actions.cost(m);
-  const luck = lc ? `<button class="chip" data-act="spend" data-i="${i}"${tip(`Spend ${lc.word}`, lock || no || (lc.ok ? '' : `Not enough ${lc.word}`))}>${escTxt(lc.n ? `${lc.n} ${lc.word}` : cap(lc.word))}</button>` : '';
+  const short = lc && (lc.bond ? `No ${lc.word} to spend` : `Not enough ${lc.word}`);
+  const luck = lc ? `<button class="chip" data-act="spend" data-i="${i}"${tip(`Spend ${lc.word}${r ? ' and roll' : ''}`, lock || no || (lc.ok ? '' : short))}>${escTxt(actions.costLabel(lc))}</button>` : '';
   // A move with nothing to roll, spend or run is still made: Use offers it for the log.
   const use = !chip && !act && !luck && !editing ? `<button class="chip" data-act="use-move" data-i="${i}"${tip('Log that this move was made', lock || no)}>Use</button>` : '';
   const open = forceOpen || openSet.has(id);
@@ -894,15 +895,7 @@ app.addEventListener('click', e => {
     }
     case 'rm-crew': if (canEdit() && editing && armed(b)) removed(st.crew[+b.dataset.j]?.name, st.crew, +b.dataset.j); break;
     case 'roll-stat': { const s = st.stats[i]; doRoll(s.k, s.v, 2); break; }
-    case 'roll-move': {
-      const m = lastMoves[i];
-      const r = m && rollOf(m.meta, m.stats || st.stats);
-      if (!r) break;
-      doRoll(r.stat || r.ask ? `${m.name} · ${r.label}` : m.name, r.mod, r.dice, ({ total }) => {
-        if (canEdit() && actions.noteRoll(m, total)) changed();
-      }, r);
-      break;
-    }
+    case 'roll-move': if (lastMoves[i]) rollMove(lastMoves[i]); break;
     case 'add-pip': setTrack(b.dataset.path, p => { if (p.length < 20) p.push(0); }); changed(); render(); break;
     case 'rm-pip': setTrack(b.dataset.path, p => p.pop()); changed(); render(); break;
     case 'add-section': st.sections.push({ tab: b.dataset.tab, title: uniqueTitle('New section'), text: '', note: '' }); changed(); render(); break;
@@ -917,7 +910,11 @@ app.addEventListener('click', e => {
     case 'add-move': st.moves.push({ name: uniqueMove('NEW MOVE'), marked: true, text: '' }); changed(); render(); break;
     case 'rm-move': if (armed(b)) removed(b.dataset.name, st.moves, st.moves.findIndex(m => m.name === b.dataset.name)); break;
     case 'run': if (canEdit()) actions.open(b.dataset.kind); break;
-    case 'spend': if (canEdit() && lastMoves[i]) actions.spend(lastMoves[i]); break;
+    case 'spend': {
+      const m = lastMoves[i];
+      if (canEdit() && m) actions.spend(m, rollOf(m.meta, m.stats || st.stats) ? k => rollMove(m, k) : null);
+      break;
+    }
     case 'use-move': {
       const m = lastMoves[i];
       if (m && canEdit()) used(`mv:${m.name.toLowerCase()}`, 1, k => (k > 1 ? `${m.name} ×${k}` : m.name));
@@ -950,6 +947,17 @@ app.addEventListener('click', e => {
     }
   }
 });
+
+// Roll a move. spent: what was just spent for it, which a roll that adds what's spent starts at.
+// A result that marks something (hit=, miss=, …) offers a button on the result to mark it.
+function rollMove(m, spent = 0) {
+  const r = rollOf(m.meta, m.stats || st.stats);
+  if (!r) return;
+  doRoll(r.stat || r.ask ? `${m.name} · ${r.label}` : m.name, r.mod, r.dice, ({ total }) => {
+    if (canEdit() && actions.noteRoll(m, total)) changed();
+    return r.dice === 2 && canEdit() ? actions.result(m, total) : null;
+  }, { ...r, asked: r.ask ? spent : 0 });
+}
 
 const uniqueTitle = t => freeName(t, n => st.sections.some(s => s.title.toLowerCase() === n));
 const uniqueBond = t => freeName(t, n => st.bonds.some(s => s.name.toLowerCase() === n));

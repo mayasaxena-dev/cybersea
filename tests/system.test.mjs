@@ -23,6 +23,9 @@ test('effects, rolls and session timing come from meta, not rule text', () => {
   assert.deepEqual(effects('luck:1,xp:2'), [{ role: 'luck', n: 1 }, { role: 'xp', n: 2 }]);
   assert.deepEqual(effects('luck:unrest'), [{ role: 'luck', from: 'unrest' }]);
   assert.deepEqual(effects('luck:x'), [{ role: 'luck', n: null }]);
+  assert.deepEqual(effects('bond:1-2'), [{ role: 'bond', n: 1, max: 2 }]);
+  assert.deepEqual(effects('-harm:3, luck:3'), [{ role: 'harm', n: 3, heal: true }, { role: 'luck', n: 3 }]);
+  assert.deepEqual(effects('luck:all'), [{ role: 'luck', n: null }]);
   assert.deepEqual(effects(undefined), []);
   const stats = [{ k: 'Vinegar', v: -1 }];
   assert.deepEqual(rollOf({ roll: 'VINEGAR' }, stats), { label: 'Vinegar', mod: -1, dice: 2, stat: true });
