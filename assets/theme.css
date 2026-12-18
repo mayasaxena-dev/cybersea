@@ -506,6 +506,9 @@ details.orig summary{cursor:pointer;font:600 11px/1.4 "Chakra Petch",sans-serif;
 /* shared rolls (rolls.js): the die button above the feedback button, its panel, and a new roll popping up */
 .rl{position:fixed;right:14px;bottom:56px;z-index:19;width:34px;height:34px;border-radius:50%;box-shadow:var(--shadow);opacity:.85}
 .rl:hover,.rl.on{opacity:1}
+.rl.live::after{content:"";position:absolute;right:-1px;bottom:-1px;width:9px;height:9px;border-radius:50%;background:var(--green);box-shadow:0 0 0 2px var(--panel),0 0 6px var(--green)}
+.toast .rtable{display:flex;align-items:center;gap:5px;font:700 11px/1 "Chakra Petch",sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--green)}
+.toast .rtable::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor;box-shadow:0 0 6px currentColor}
 .has-usage .rl{bottom:calc(56px + var(--usage-h, 0px))}
 .rcount{position:absolute;top:-5px;right:-5px;min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:var(--pink);color:#fff;
   font:700 10px/17px "Chakra Petch",sans-serif;text-align:center}

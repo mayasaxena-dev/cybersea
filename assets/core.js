@@ -73,8 +73,11 @@ function toastEl() {
 export const bandOf = (dice, total) => (dice === 2 ? (total >= 10 ? ['hi', '10+'] : total >= 7 ? ['mid', '7-9'] : ['lo', '6-']) : ['', '']);
 
 // Every settled roll also goes to fn({ label, dice, mod, total }) (the shared rolls: rolls.js).
+// toTable() says whether the next roll will show to the table now (a session is running and the
+// roll will be shared); the preview then says so with a green dot.
 let rollWatcher = null;
-export const watchRolls = fn => { rollWatcher = fn; };
+let rollToTable = () => false;
+export const watchRolls = (fn, toTable = () => false) => { rollWatcher = fn; rollToTable = toTable; };
 
 // Show what a roll will be (label, dice, modifier) with a Roll button; nothing is rolled until it's pressed.
 // Then the dice tumble briefly, settle, and onRolled gets { dice, total }.
@@ -92,6 +95,7 @@ export function doRoll(label, mod = 0, dice = 2, onRolled, { ask, per, adj } = {
   const modNow = () => base + counters.reduce((a, c) => a + c.step * c.n, 0);
   el.innerHTML = `<span class="tl">${escTxt(label)}</span><span class="dice">${faces(Array(dice).fill('?'))}</span>` +
     (mod || counters.length ? `<span class="mod pm">${fmt(mod)}</span>` : '') +
+    (rollToTable() ? '<span class="rtable" title="A session is running: this roll shows to the table">To table</span>' : '') +
     `<button type="button" class="roll-go">${ICON.die}<span>Roll ${dice}d6</span></button>` +
     counters.map((c, k) => `<span class="adj"><span class="an">${escTxt(c.name)}</span>` +
       `<button type="button" class="ab" data-k="${k}" data-d="-1" aria-label="Fewer">−</button><span class="av">${c.signed ? fmt(0) : 0}</span>` +
