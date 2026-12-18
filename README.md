@@ -403,7 +403,8 @@ Rules rows say what they do in their own Meta, instead of the site reading their
 
 - Moves, vices and oddities: `roll=Vinegar` (or `2d6`, `1d6`, `"+bonds spent"` for a number the
   player says), `per="-1 per scar"`, `adj` (a free modifier), `session=start` / `end` /
-  `start,end`, `gain=luck:1` (or `xp:1`, or `luck:unrest` for what the unrest track has marked),
+  `start,end` (a move with `roll=` gets its roll when the first listed time comes round, e.g. at
+  the start for `start,end`; ticking it in the dialog opens the roll and logs its total), `gain=luck:1` (or `xp:1`, or `luck:unrest` for what the unrest track has marked),
   `spend=luck:1` (or `luck:x`).
 - The log's actions: `action=session-begin`, `session-end`, `chapter-end`, `begin-downtime`,
   `leave-downtime` or `level-up`, with `label="Session Begins"`, on the procedure (and downtime

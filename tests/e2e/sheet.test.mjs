@@ -401,14 +401,20 @@ test('session begins: marked moves that start a session, and their hold at the e
   await p.click('[data-act="tab"][data-tab="log"]');
   await p.click('[data-kind="session-begin"]');
   const listed = await p.$$eval('.endm .eff', ls => ls.map(l => l.textContent));
-  assert.deepEqual(listed, ['OMENroll Spitfire +2 on the Moves tab', 'BAD PENNY'], 'not LUCKY BREAK or the vice');
+  assert.deepEqual(listed, ['OMENroll Spitfire +2', 'BAD PENNY'], 'not LUCKY BREAK or the vice');
   await p.check('[data-eff="sess:0"]');
   await p.click('[data-run]');
-  const rows = await until(async () => { const r = await h.tab(api, 'Testa'); return r.some(x => x[0] === 'log') && r; });
-  assert.match(rows.find(x => x[0] === 'log')[3], /- OMEN$/m);
+  // the ticked move's roll waits in the preview, and its total joins the log line
+  await p.waitForSelector('#toast.preview .roll-go');
+  assert.match(await p.textContent('#toast .tl'), /OMEN · Spitfire/);
+  await p.click('#toast .roll-go');
+  await p.waitForSelector('#toast .tot');
+  const total = (await p.textContent('#toast .tot')).trim();
+  const rows = await until(async () => { const r = await h.tab(api, 'Testa'); return r.find(x => x[0] === 'log')?.[3].includes('OMEN (') && r; });
+  assert.match(rows.find(x => x[0] === 'log')[3], new RegExp(`- OMEN \\(${total}\\)$`, 'm'));
   await p.click('[data-kind="session-end"]');
   const atEnd = await p.$$eval('.endm .eff', ls => ls.map(l => l.textContent));
-  assert.ok(atEnd.includes('OMENroll Spitfire +2 on the Moves tab'), 'its hold ends with the session');
+  assert.ok(atEnd.includes('OMEN'), 'its hold ends with the session, with no roll then');
   assert.ok(!atEnd.includes('BAD PENNY'));
 });
 
