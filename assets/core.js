@@ -80,21 +80,21 @@ export const watchRolls = fn => { rollWatcher = fn; };
 // Then the dice tumble briefly, settle, and onRolled gets { dice, total }.
 // ask ("Bonds spent"), per ("-1 per scar") and adj (a free +/-) add counters the player sets before rolling.
 let rollSeq = 0;
-export function doRoll(label, mod = 0, dice = 2, onRolled, { ask, per, adj } = {}) {
+export function doRoll(label, mod = 0, dice = 2, onRolled, { ask, per, adj, asked = 0 } = {}) {
   const seq = ++rollSeq;
   const el = toastEl();
   const faces = ds => ds.map(d => `<span class="die">${d}</span>`).join('');
   const counters = [];
-  if (ask) counters.push({ name: ask, step: 1, n: 0, min: 0 });
+  if (ask) counters.push({ name: ask, step: 1, n: Math.max(0, asked | 0), min: 0 });
   if (per) counters.push({ name: per, step: parseInt(per, 10) || -1, n: 0, min: 0 });
   if (adj) counters.push({ name: adj, step: 1, n: 0, min: -10, signed: true });
   const base = mod;
   const modNow = () => base + counters.reduce((a, c) => a + c.step * c.n, 0);
   el.innerHTML = `<span class="tl">${escTxt(label)}</span><span class="dice">${faces(Array(dice).fill('?'))}</span>` +
-    (mod || counters.length ? `<span class="mod pm">${fmt(mod)}</span>` : '') +
+    (mod || counters.length ? `<span class="mod pm">${fmt(modNow())}</span>` : '') +
     `<button type="button" class="roll-go">${ICON.die}<span>Roll ${dice}d6</span></button>` +
     counters.map((c, k) => `<span class="adj"><span class="an">${escTxt(c.name)}</span>` +
-      `<button type="button" class="ab" data-k="${k}" data-d="-1" aria-label="Fewer">−</button><span class="av">${c.signed ? fmt(0) : 0}</span>` +
+      `<button type="button" class="ab" data-k="${k}" data-d="-1" aria-label="Fewer">−</button><span class="av">${c.signed ? fmt(c.n) : c.n}</span>` +
       `<button type="button" class="ab" data-k="${k}" data-d="1" aria-label="More">+</button></span>`).join('');
   el.querySelectorAll('.ab').forEach(b => b.addEventListener('click', e => {
     e.stopPropagation();
@@ -129,7 +129,12 @@ export function doRoll(label, mod = 0, dice = 2, onRolled, { ask, per, adj } = {
         (band[1] ? `<span class="band">${band[1]}</span>` : ''));
       el.className = 'toast show ' + band[0];
       toastT = setTimeout(() => el.classList.remove('show'), 12000);
-      onRolled?.({ dice: ds, total });
+      // onRolled may give back { label, run }: a button on the result, e.g. to mark what it gives.
+      const act = onRolled?.({ dice: ds, total });
+      if (act?.label) {
+        el.insertAdjacentHTML('beforeend', `<button type="button" class="roll-go tact">${escTxt(act.label)}</button>`);
+        el.querySelector('.tact').addEventListener('click', e => { e.stopPropagation(); e.currentTarget.remove(); act.run(); });
+      }
       rollWatcher?.({ label, dice: ds, mod, total });
     };
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return settle();

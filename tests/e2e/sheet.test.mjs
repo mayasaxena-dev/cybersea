@@ -336,6 +336,83 @@ test('moves that spend luck have a button that spends it', async () => {
   assert.ok(rows, 'saved to the sheet');
 });
 
+test('moves that spend a bond ask whose, spend it, and roll', async () => {
+  const { sampleCharacter, HEADER } = await import('../fixtures/game.mjs');
+  await h.setTab(api, 'Testa', [HEADER, ...sampleCharacter]);
+  const p = await openSheet();
+  await p.click('[data-act="tab"][data-tab="moves"]');
+  await p.click('[data-act="cat"][data-cat="basic"]');
+  const hold = 'details[data-id="basic:HOLD FAST"] [data-act="spend"]';
+  assert.equal(await p.textContent(hold), '1-2 bond');
+  await p.click(hold);
+  // only bonds with a mark left to spend are offered: Ship has 2, Passenger 1 (one spent), Bo 1
+  assert.deepEqual(await p.$$eval('.panel input[name=spend-bond]', is => is.map(i => i.closest('label').textContent)), ['Ship2', 'Passenger1', 'Bo1']);
+  assert.equal(await p.getAttribute('.panel [data-spend-n]', 'max'), '2');
+  await p.fill('.panel [data-spend-n]', '2');
+  await p.click('.panel [data-spend]');
+  assert.match(await p.textContent('#toast'), /HOLD FAST/);
+  await p.waitForSelector('#toast .roll-go', { state: 'visible' });
+  assert.deepEqual(await p.$$eval('.usage li', ls => ls.map(l => l.textContent)), ['HOLD FAST: bond with Ship −2']);
+  await p.click('.usage [data-log]');
+  const rows = await until(async () => { const r = await h.tab(api, 'Testa'); return row(r, 'bond', 'Ship')[2] === '○○·' && r; });
+  assert.ok(rows.some(r => r[0] === 'log' && r[2] === 'HOLD FAST: bond with Ship −2'), 'logged');
+
+  // a roll that adds the bonds spent starts at what was spent
+  await p.click('[data-act="cat"][data-cat="special"]');
+  await p.click('details[data-id="special:SCARPER"] [data-act="spend"]');
+  assert.deepEqual(await p.$$eval('.panel input[name=spend-bond]', is => is.map(i => i.value)), ['1', '2'], 'Ship has none left');
+  await p.click('.panel [data-spend]');
+  await p.waitForSelector('#toast .adj');
+  assert.equal(await p.textContent('#toast .adj .av'), '1');
+  assert.equal(await p.textContent('#toast .pm'), '+1');
+
+  // with no marks left to spend, the button says so
+  for (const b of ['Passenger', 'Bo']) await editRow(api, 'Testa', ['bond', b, '○··', '']);
+  await p.reload();
+  await p.waitForSelector('[data-act="edit"]');
+  await p.click('[data-act="cat"][data-cat="basic"]');
+  await p.waitForSelector(hold);
+  assert.ok(await until(async () => (await p.getAttribute(hold, 'title')) === 'No bond to spend'));
+  assert.ok(await p.isDisabled(hold));
+});
+
+test('a move’s cost in treasure, and what its result marks, from the Rules tab', async () => {
+  const { sampleCharacter, HEADER } = await import('../fixtures/game.mjs');
+  await h.setTab(api, 'Testa', [HEADER, ...sampleCharacter, ['track', 'Treasure', '●○○○○', ''], ['track', 'Hoard', '○○○○○', '']]);
+  const p = await openSheet();
+  // every die comes up 6, then every die 1
+  await p.addInitScript(() => { const six = localStorage.getItem('test:dice') !== '1'; crypto.getRandomValues = a => a.fill(six ? 5 : 0); });
+  await p.reload();
+  await p.waitForSelector('[data-act="edit"]');
+  await p.click('[data-act="tab"][data-tab="moves"]');
+  await p.click('[data-act="cat"][data-cat="basic"]');
+  const pay = 'details[data-id="basic:PAY THE PIPER"] [data-act="spend"]';
+  assert.equal(await p.textContent(pay), '1 treasure');
+  await p.click(pay);
+  await p.click('#toast .roll-go');
+  await p.waitForSelector('#toast .tact');
+  assert.equal(await p.textContent('#toast .tact'), '+2 treasure');
+  await p.click('#toast .tact');
+  assert.deepEqual(await p.$$eval('.usage li', ls => ls.map(l => l.textContent)), ['PAY THE PIPER: Treasure −1', 'PAY THE PIPER: +2 treasure']);
+  await until(async () => row(await h.tab(api, 'Testa'), 'track', 'Treasure')[2] === '●●○○○');
+
+  // a miss marks harm
+  await p.evaluate(() => localStorage.setItem('test:dice', '1'));
+  await p.reload();
+  await p.waitForSelector('[data-act="edit"]');
+  await p.click('[data-act="tab"][data-tab="moves"]');
+  await p.click('[data-act="cat"][data-cat="basic"]');
+  await p.click('details[data-id="basic:PAY THE PIPER"] [data-act="roll-move"]');
+  await p.click('#toast .roll-go');
+  await p.waitForSelector('#toast .tact');
+  assert.equal(await p.textContent('#toast .tact'), '+1 harm');
+  await p.click('#toast .tact');
+  assert.equal(await track(p, 'harm'), '●●○○○○');
+  // the usage panel's × undoes it
+  await p.click('.usage [data-undo]');
+  assert.equal(await track(p, 'harm'), '●○○○○○');
+});
+
 test('every move can be made by someone; moves not taken are off', async () => {
   const { sampleCharacter, HEADER } = await import('../fixtures/game.mjs');
   await h.setTab(api, 'Testa', [HEADER, ...sampleCharacter, ['move', 'HEX', '●', '']]);
