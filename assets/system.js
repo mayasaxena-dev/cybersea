@@ -28,7 +28,12 @@
 //   action=session-begin|session-end|chapter-end|begin-downtime|leave-downtime|level-up, label="…"
 //   roll=Stat | roll=2d6 | roll=1d6 | roll="+bonds spent" (the player says how much); per="-1 per scar"; adj
 //   session=start|end|start,end; gain="luck:1,xp:1" (or luck:<track> for what that track has marked)
-//   spend=luck:1 | spend=luck:x (the player says how much); heal=harm:2; refresh=bonds
+//   spend=luck:1 | spend=luck:x (the player says how much) | spend=luck:1-2 (at least 1, at most 2) |
+//     spend=bond:1 (the player picks whose bond; bond:x and bond:1-2 also ask how many) | spend=treasure:1
+//   hit=… strong=… weak=… miss=…: what a 2d6 roll's result marks, offered on the result (hit = 7+,
+//     strong = 10+, weak = 7-9), e.g. strong=luck:1 | hit=treasure:2 | miss=luck:1,vice:1 | hit=-harm:3,luck:3
+//     (a leading - erases marks: heals harm)
+//   heal=harm:2; refresh=bonds
 // House rules: floor=luck:1 (refills and new sheets start with at least this much).
 
 import { formatTrack } from './codec.js';
@@ -51,15 +56,24 @@ export function sum(expr, { stats = [], level = 0 } = {}) {
 export const fillIn = (text, ctx) => String(text ?? '').replace(/\{([^}]+)\}/g, (_, e) => String(sum(e, ctx)));
 
 // "luck:1,xp:1" -> [{role: 'luck', n: 1}, {role: 'xp', n: 1}]; "luck:unrest" -> [{role: 'luck', from: 'unrest'}];
-// "luck:x" -> [{role: 'luck', n: null}] (the player picks).
+// "luck:x" -> [{role: 'luck', n: null}] (the player picks); "bond:1-2" -> [{role: 'bond', n: 1, max: 2}]
+// (at least 1, at most 2); "-harm:3" -> [{role: 'harm', n: 3, heal: true}] (erase marks instead).
 export function effects(spec) {
   if (spec == null || spec === true) return [];
   return String(spec).split(',').map(s => s.trim()).filter(Boolean).map(s => {
-    const [role, v = '1'] = s.split(':').map(x => x.trim());
-    if (/^\d+$/.test(v)) return { role: low(role), n: +v };
-    if (low(v) === 'x' || low(v) === 'all') return { role: low(role), n: null };
-    return { role: low(role), from: low(v) };
+    const [r, v = '1'] = s.split(':').map(x => x.trim());
+    const heal = /^[-−]/.test(r);
+    const role = heal ? r.slice(1) : r;
+    const e = parse(role, v);
+    return heal ? { ...e, heal } : e;
   });
+}
+function parse(role, v) {
+  const range = v.match(/^(\d+)\s*[-–]\s*(\d+)$/);
+  if (range) return { role: low(role), n: Math.min(+range[1], +range[2]), max: Math.max(+range[1], +range[2]) };
+  if (/^\d+$/.test(v)) return { role: low(role), n: +v };
+  if (low(v) === 'x' || low(v) === 'all') return { role: low(role), n: null };
+  return { role: low(role), from: low(v) };
 }
 
 // Remembered per Rules index and type: pages ask for it many times per redraw.
