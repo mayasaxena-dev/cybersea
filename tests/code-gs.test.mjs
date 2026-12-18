@@ -3,6 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGas, loadCodeGs } from '../tools/gas-fake.mjs';
+import { png } from './fixtures/png.mjs';
 
 const H = ['Kind', 'Name', 'Value', 'Notes'];
 const KEYS = { GM_KEY: 'gm-pass' }; // no CREW_KEY: crew need no passphrase
@@ -918,6 +919,23 @@ test('place: an uploaded picture goes to the Images tab under a free name, and t
   assert.equal(r.rows.at(-1)[3], 'images:7');
   assert.deepEqual(Buffer.from(gm(api, { op: 'image', tab: 'Images', row: 7 }).data, 'base64'), bytes);
   assert.equal(gm(api, { op: 'place', row: 0, cells: ['Vega', 'X', '', '', ''], image: { name: 'X', type: 'text/html', data: 'aGk=' } }).ok, false);
+});
+
+test('place: a picture the sheet turns down leaves no row behind and says why; WebP is refused', () => {
+  const { api, gas } = imagesGame();
+  const images = gas.ss.getSheetByName('Images');
+  const rows = images.getLastRow();
+  const big = png(1100, 1000, [1, 2, 3]).toString('base64');
+  let r = gm(api, { op: 'place', row: 0, cells: ['Vega', 'Oasis', '', '', ''], image: { name: 'Oasis', type: 'image/png', data: big } });
+  assert.equal(r.ok, false);
+  assert.match(r.error, /couldn’t take that picture \(.*Could not retrieve image from link.*\)/);
+  assert.equal(images.getLastRow(), rows, 'no half-written row in the Images tab');
+  assert.equal(gas.ss.getSheetByName('Map').getDataRange().getDisplayValues().some(x => x[1] === 'Oasis'), false, 'no Map row');
+  r = gm(api, { op: 'place', row: 0, cells: ['Vega', 'Oasis', '', '', ''], image: { name: 'Oasis', type: 'image/webp', data: 'UklGRg==' } });
+  assert.equal(r.ok, false);
+  assert.match(r.error, /PNG, JPEG or GIF/);
+  r = gm(api, { op: 'place', row: 0, cells: ['Vega', 'Oasis', '', '', ''], image: { name: 'Oasis', type: 'image/png', data: png(1024, 1024, [1, 2, 3]).toString('base64') } });
+  assert.equal(r.ok, true, r.error);
 });
 
 test('picture: a character uploads a picture; it goes to the Images tab and their Name row names it', () => {

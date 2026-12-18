@@ -457,6 +457,35 @@ test('map page: a big uploaded picture is scaled down before it goes to the shee
   await g.keyboard.press('Escape');
 });
 
+test('map page: a big WebP upload goes to the sheet as a JPEG of at most a megapixel, which Sheets will place', async () => {
+  const g = await h.page();
+  await join(g, g1, 'map.html', KEYS.GM_KEY);
+  await g.waitForSelector('[data-new="place"]');
+  const webp = Buffer.from(await g.evaluate(async () => {
+    const c = Object.assign(document.createElement('canvas'), { width: 2000, height: 1500 });
+    const x = c.getContext('2d');
+    x.fillStyle = '#2a6'; x.fillRect(0, 0, 2000, 1500);
+    x.fillStyle = '#c33'; x.fillRect(500, 400, 900, 600);
+    return [...new Uint8Array(await (await new Promise(r => c.toBlob(r, 'image/webp'))).arrayBuffer())];
+  }));
+  const sent = [];
+  g.on('request', r => { const b = r.postData() || ''; if (/"op":"place"/.test(b)) sent.push(JSON.parse(b)); });
+  const dlg = s => `[role="dialog"] ${s}`;
+  await g.click('[data-new="place"]');
+  await g.fill(dlg('[data-f="region"]'), 'Far Away');
+  await g.fill(dlg('[data-f="name"]'), 'Oasis');
+  await g.selectOption(dlg('[data-f="pic"]'), 'upload');
+  await g.setInputFiles(dlg('[data-f="file"]'), { name: 'oasis.webp', mimeType: 'image/webp', buffer: webp });
+  await g.waitForSelector(dlg('[data-preview] img'));
+  assert.ok(await until(() => g.$eval(dlg('[data-preview] img'), i => i.complete && i.naturalWidth > 0)));
+  const [w, hgt] = await g.$eval(dlg('[data-preview] img'), i => [i.naturalWidth, i.naturalHeight]);
+  assert.ok(w * hgt <= 1024 * 1024 && w > 1100, `scaled to a megapixel, kept its shape: ${w}x${hgt}`);
+  await g.click(dlg('[data-save]'));
+  await g.waitForSelector('[role="dialog"]', { state: 'detached' });
+  assert.ok((await h.tab(g1, 'Map')).some(r => r[1] === 'Oasis' && r[3] === 'Oasis'), 'saved, its picture named in the Map row');
+  assert.equal(sent.find(b => b.image).image.type, 'image/jpeg');
+});
+
 test('two games stay separate, and the menu switches between them', async () => {
   const p = await h.page();
   await join(p, g1);
