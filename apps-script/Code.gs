@@ -54,7 +54,8 @@ const IMAGES_HEADER = ['Name', 'Image'];
 // picture is its info|Name row's Image (see picture_).
 const PICTURE_KINDS = ['lore', 'character', 'ship'];
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024; // a picture the GM adds from the site
-const UPLOAD_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
+// Sheets won't place a WebP picture in a cell from a data URL (the site re-encodes them).
+const UPLOAD_TYPES = ['image/png', 'image/jpeg', 'image/gif'];
 // The Feedback tab: anonymous notes about the site, added by the feedback button (see feedback_).
 const FEEDBACK_TAB = 'Feedback';
 const FEEDBACK_HEADER = ['Date', 'Feedback'];
@@ -1054,7 +1055,7 @@ function mapColsFor_(sh) {
 // cell. Returns {ok, name} with the name it went under.
 function addImage_(ss, img) {
   const type = String(img.type || '').toLowerCase();
-  if (UPLOAD_TYPES.indexOf(type) < 0) return { ok: false, error: 'Use a PNG, JPEG, GIF or WebP picture.' };
+  if (UPLOAD_TYPES.indexOf(type) < 0) return { ok: false, error: 'Use a PNG, JPEG or GIF picture. Reload the page to get the version that converts others.' };
   const data = String(img.data || '');
   if (!data || data.length * 3 / 4 > MAX_UPLOAD_BYTES) return { ok: false, error: 'That picture is too big (over 5 MB).' };
   let sh = findSheet_(ss, IMAGES_TAB);
@@ -1068,17 +1069,22 @@ function addImage_(ss, img) {
   const taken = namedImagesAll_(sh, cols);
   let name = base;
   for (let k = 2; taken[name.toLowerCase()]; k++) name = base + ' ' + k;
-  let pic;
-  try {
-    pic = SpreadsheetApp.newCellImage().setSourceUrl('data:' + type + ';base64,' + data).setAltTextTitle(name).build();
-  } catch (err) {
-    return { ok: false, error: 'The sheet couldn’t take that picture (' + (err.message || err) + '). Try a smaller one.' };
-  }
+  // Sheets fetches the picture when it's placed, and may turn it down then ("could not retrieve
+  // image from link", reported for pictures over about a megapixel), so it goes in first, flushed,
+  // before its name. Code "refused" tells the site to send it again scaled down.
   const n = Math.max(sh.getLastRow(), 1) + 1;
+  const picCell = sh.getRange(n, cols[1] + 1);
+  try {
+    const pic = SpreadsheetApp.newCellImage().setSourceUrl('data:' + type + ';base64,' + data).setAltTextTitle(name).build();
+    picCell.setValues([[pic]]);
+    SpreadsheetApp.flush();
+  } catch (err) {
+    try { picCell.setValues([['']]); } catch (e) { /* nothing was placed */ }
+    return { ok: false, code: 'refused', error: 'The sheet couldn’t take that picture (' + (err.message || err) + '). Try a smaller one, at most 1024 by 1024.' };
+  }
   const cell = sh.getRange(n, cols[0] + 1);
   cell.setNumberFormat('@');
   cell.setValues([[safe_(name)]]);
-  sh.getRange(n, cols[1] + 1).setValues([[pic]]);
   touched_(sh.getName());
   return { ok: true, name };
 }

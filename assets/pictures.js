@@ -159,33 +159,45 @@ export function showPictures(root, client) {
   fill();
 }
 
-// A picked file as {type, data (base64), url}, to upload. Players download each picture through
-// the script, so a big one is scaled to maxSide on its long side and re-encoded (WebP keeps
-// transparency; JPEG where the browser can't write WebP), keeping whichever is smaller. GIFs go
-// as they are, so they stay animated.
-const MAX_SEND = 3.5 * 1024 * 1024;
-const MAX_SIDE = 2048;
-const SMALL = 1024 * 1024; // a picture this small and no bigger than maxSide goes as it is
-export async function shrink(file, maxSide = MAX_SIDE) {
+// A picked file as {type, data (base64), url}, to upload. The script places it in a cell from a
+// data URL. Sheets turns that down ("could not retrieve image from link") for WebP, so a WebP is
+// re-encoded: PNG when it has see-through pixels, else JPEG. Otherwise the picture goes at full
+// size. Sheets has also been reported to turn down pictures over about a megapixel; when it does,
+// the script answers code "refused" and the page sends shrink(file, { fit: true }) instead, scaled
+// to 1024 x 1024 in area. GIFs that go as they are stay animated.
+const MAX_SEND = 5 * 1024 * 1024; // the script's limit (MAX_UPLOAD_BYTES in Code.gs)
+const FIT_AREA = 1024 * 1024; // pixels
+export async function shrink(file, { fit = false } = {}) {
   if (!/^image\/(png|jpeg|gif|webp)$/.test(file.type)) throw new Error('Pick a PNG, JPEG, GIF or WebP picture.');
+  const img = await createImageBitmap(file);
+  const scale = fit ? Math.min(1, Math.sqrt(FIT_AREA / (img.width * img.height))) : 1;
   let blob = file;
-  if (file.type === 'image/gif') {
-    if (file.size > MAX_SEND) throw new Error('That GIF is too big (over 3.5 MB).');
-  } else {
-    const img = await createImageBitmap(file);
-    const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
-    if (scale < 1 || file.size > SMALL) {
-      const c = document.createElement('canvas');
-      c.width = Math.round(img.width * scale);
-      c.height = Math.round(img.height * scale);
-      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-      const encode = type => new Promise(res => c.toBlob(res, type, 0.85));
-      let out = await encode('image/webp');
-      if (!out || out.type !== 'image/webp') out = await encode(file.type === 'image/png' ? 'image/png' : 'image/jpeg');
-      if (out && (out.size < file.size || scale < 1)) blob = out;
-    }
-    img.close?.();
-    if (blob.size > MAX_SEND) throw new Error('That picture is too big, even scaled down.');
+  if (scale < 1 || file.type === 'image/webp' || file.size > MAX_SEND) {
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.floor(img.width * scale));
+    c.height = Math.max(1, Math.floor(img.height * scale));
+    const ctx = c.getContext('2d');
+    ctx.drawImage(img, 0, 0, c.width, c.height);
+    const encode = type => new Promise(res => c.toBlob(res, type, 0.9));
+    const jpeg = () => {
+      // JPEG has no see-through pixels: put the picture on white.
+      ctx.globalCompositeOperation = 'destination-over';
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, c.width, c.height);
+      return encode('image/jpeg');
+    };
+    let out;
+    if (file.type !== 'image/jpeg' && seeThrough(ctx, c.width, c.height)) {
+      out = await encode('image/png');
+      if (out && out.size > MAX_SEND) out = await jpeg();
+    } else out = await jpeg();
+    if (!out) throw new Error('Couldn’t read that picture.');
+    blob = out;
+  }
+  img.close?.();
+  if (blob.size > MAX_SEND) {
+    if (!fit) return shrink(file, { fit: true });
+    throw new Error('That picture is too big, even scaled down.');
   }
   const data = await new Promise((res, rej) => {
     const r = new FileReader();
@@ -193,5 +205,12 @@ export async function shrink(file, maxSide = MAX_SIDE) {
     r.onerror = () => rej(new Error('Couldn’t read that file.'));
     r.readAsDataURL(blob);
   });
-  return { type: blob.type || file.type, data, url: URL.createObjectURL(blob) };
+  return { type: blob.type || file.type, data, url: URL.createObjectURL(blob), fitted: scale < 1 };
+}
+
+// Whether any pixel of the canvas is partly see-through.
+function seeThrough(ctx, w, h) {
+  const px = ctx.getImageData(0, 0, w, h).data;
+  for (let i = 3; i < px.length; i += 4) if (px[i] < 255) return true;
+  return false;
 }

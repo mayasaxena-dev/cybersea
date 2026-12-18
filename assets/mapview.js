@@ -545,6 +545,7 @@ export function mountMap({ client, game, main, drawer, crew = false, embedded = 
     const sel = f('pic');
     const preview = o.querySelector('[data-preview]');
     let upload = null; // {type, data, url} once a file is picked
+    let uploadFile = null; // the file picked, to scale down if Sheets turns it down full size
     const showChoice = () => {
       o.querySelector('[data-upload]').hidden = sel.value !== 'upload';
       const token = sel.value === 'keep' ? pic : sel.value.startsWith('img:') ? (imageList.find(x => x[0] === sel.value.slice(4)) || [])[1] : '';
@@ -559,6 +560,7 @@ export function mountMap({ client, game, main, drawer, crew = false, embedded = 
       const file = f('file').files[0];
       if (upload) URL.revokeObjectURL(upload.url);
       upload = null;
+      uploadFile = file;
       if (!file) { showChoice(); return; }
       say('Reading the picture…');
       try {
@@ -578,6 +580,16 @@ export function mountMap({ client, game, main, drawer, crew = false, embedded = 
         closeModal();
         if (body.image?.data) imageList = null; // the upload is in the Images tab now
       } catch (err) {
+        // Sheets turned the full-size picture down: send it again scaled to a megapixel (see shrink).
+        if (err.code === 'refused' && body.image?.data && upload && !upload.fitted && uploadFile) {
+          say('Sheets wouldn’t take it full size. Sending it at 1024 by 1024…');
+          try {
+            URL.revokeObjectURL(upload.url);
+            upload = await shrink(uploadFile, { fit: true });
+            showChoice();
+            return send({ ...body, image: { ...body.image, type: upload.type, data: upload.data } });
+          } catch (e) { err = e; }
+        }
         o.querySelectorAll('button').forEach(b => { b.disabled = false; });
         say(err.message);
         return;
