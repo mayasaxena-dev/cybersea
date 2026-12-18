@@ -929,6 +929,7 @@ test('place: a picture the sheet turns down leaves no row behind and says why; W
   let r = gm(api, { op: 'place', row: 0, cells: ['Vega', 'Oasis', '', '', ''], image: { name: 'Oasis', type: 'image/png', data: big } });
   assert.equal(r.ok, false);
   assert.match(r.error, /couldn’t take that picture \(.*Could not retrieve image from link.*\)/);
+  assert.equal(r.code, 'refused', 'the site sends it again scaled down');
   assert.equal(images.getLastRow(), rows, 'no half-written row in the Images tab');
   assert.equal(gas.ss.getSheetByName('Map').getDataRange().getDisplayValues().some(x => x[1] === 'Oasis'), false, 'no Map row');
   r = gm(api, { op: 'place', row: 0, cells: ['Vega', 'Oasis', '', '', ''], image: { name: 'Oasis', type: 'image/webp', data: 'UklGRg==' } });

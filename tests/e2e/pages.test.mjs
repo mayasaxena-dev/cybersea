@@ -445,7 +445,7 @@ test('map page: the GM adds, edits and removes places and levels, with pictures 
   assert.equal((await h.tab(g1, 'Images')).at(-1)[0], 'Coral Gate');
 });
 
-test('map page: a big uploaded picture is scaled down before it goes to the sheet', async () => {
+test('map page: an uploaded picture keeps its full size', async () => {
   const g = await h.page();
   await join(g, g1, 'map.html', KEYS.GM_KEY);
   await g.waitForSelector('[data-new="place"]');
@@ -453,11 +453,11 @@ test('map page: a big uploaded picture is scaled down before it goes to the shee
   await g.selectOption('[role="dialog"] [data-f="pic"]', 'upload');
   await g.setInputFiles('[role="dialog"] [data-f="file"]', { name: 'wide.png', mimeType: 'image/png', buffer: Buffer.from(png(3000, 300, [10, 20, 30])) });
   await g.waitForSelector('[role="dialog"] [data-preview] img');
-  assert.ok(await until(() => g.$eval('[role="dialog"] [data-preview] img', i => i.complete && i.naturalWidth === 2048)));
+  assert.ok(await until(() => g.$eval('[role="dialog"] [data-preview] img', i => i.complete && i.naturalWidth === 3000)));
   await g.keyboard.press('Escape');
 });
 
-test('map page: a big WebP upload goes to the sheet as a JPEG of at most a megapixel, which Sheets will place', async () => {
+test('map page: a big WebP goes as a full-size JPEG; when Sheets turns that down, again at a megapixel', async () => {
   const g = await h.page();
   await join(g, g1, 'map.html', KEYS.GM_KEY);
   await g.waitForSelector('[data-new="place"]');
@@ -471,6 +471,7 @@ test('map page: a big WebP upload goes to the sheet as a JPEG of at most a megap
   const sent = [];
   g.on('request', r => { const b = r.postData() || ''; if (/"op":"place"/.test(b)) sent.push(JSON.parse(b)); });
   const dlg = s => `[role="dialog"] ${s}`;
+  const size = () => g.$eval(dlg('[data-preview] img'), i => [i.naturalWidth, i.naturalHeight]);
   await g.click('[data-new="place"]');
   await g.fill(dlg('[data-f="region"]'), 'Far Away');
   await g.fill(dlg('[data-f="name"]'), 'Oasis');
@@ -478,12 +479,16 @@ test('map page: a big WebP upload goes to the sheet as a JPEG of at most a megap
   await g.setInputFiles(dlg('[data-f="file"]'), { name: 'oasis.webp', mimeType: 'image/webp', buffer: webp });
   await g.waitForSelector(dlg('[data-preview] img'));
   assert.ok(await until(() => g.$eval(dlg('[data-preview] img'), i => i.complete && i.naturalWidth > 0)));
-  const [w, hgt] = await g.$eval(dlg('[data-preview] img'), i => [i.naturalWidth, i.naturalHeight]);
-  assert.ok(w * hgt <= 1024 * 1024 && w > 1100, `scaled to a megapixel, kept its shape: ${w}x${hgt}`);
+  assert.deepEqual(await size(), [2000, 1500], 'full size');
   await g.click(dlg('[data-save]'));
   await g.waitForSelector('[role="dialog"]', { state: 'detached' });
   assert.ok((await h.tab(g1, 'Map')).some(r => r[1] === 'Oasis' && r[3] === 'Oasis'), 'saved, its picture named in the Map row');
-  assert.equal(sent.find(b => b.image).image.type, 'image/jpeg');
+  const ups = sent.filter(b => b.image);
+  assert.equal(ups.length, 2, 'sent full size, refused (the fake refuses over a megapixel like Sheets), then sent again');
+  assert.deepEqual(ups.map(b => b.image.type), ['image/jpeg', 'image/jpeg']);
+  assert.ok(ups[1].image.data.length < ups[0].image.data.length);
+  const images = await h.tab(g1, 'Images');
+  assert.equal(images.filter(r => r[0] === 'Oasis').length, 1, 'one Images row, none left from the refusal');
 });
 
 test('two games stay separate, and the menu switches between them', async () => {

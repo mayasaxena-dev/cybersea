@@ -232,17 +232,24 @@ function pickPicture(row) {
   input.addEventListener('change', async () => {
     const file = input.files[0];
     if (!file) return;
-    let up;
-    try {
-      up = await shrink(file, PORTRAIT_SIDE);
-    } catch (err) { toast(err.message, 'lo'); return; }
-    URL.revokeObjectURL(up.url);
-    sendPicture({ name: row === INFO_ROW ? st.info.name || tabName : row[1], type: up.type, data: up.data }, row);
+    const name = row === INFO_ROW ? st.info.name || tabName : row[1];
+    // Full size first; if Sheets turns that down, again scaled to a megapixel (see shrink).
+    const send = async fit => {
+      let up;
+      try {
+        up = await shrink(file, { fit });
+      } catch (err) { toast(err.message, 'lo'); return; }
+      URL.revokeObjectURL(up.url);
+      const r = await sendPicture({ name, type: up.type, data: up.data }, row, { quiet: !up.fitted && !fit });
+      if (r === 'refused' && !fit && !up.fitted) send(true);
+    };
+    send(false);
   });
   input.click();
 }
 
-async function sendPicture(image, row = INFO_ROW) {
+// Resolves 'refused' when Sheets turned the picture down and quiet was set (no toast then).
+async function sendPicture(image, row = INFO_ROW, { quiet = false } = {}) {
   uploading = row.join('|');
   render();
   try {
@@ -250,6 +257,7 @@ async function sendPicture(image, row = INFO_ROW) {
     store.receive(r, r.at);
     if (image) toast('Picture saved to the sheet.');
   } catch (err) {
+    if (quiet && err.code === 'refused') return 'refused';
     toast(err.message, 'lo');
   } finally {
     uploading = '';
@@ -264,7 +272,6 @@ function takePictureOff(row) {
   render();
   deletedToast('the picture', () => { picGone.get(k)?.cancel(); if (picGone.delete(k)) render(); });
 }
-const PORTRAIT_SIDE = 1024;
 
 const VITALS = ['harm', 'luck'];
 // How many of a track's last pips are skulls (its skulls= in the System tab).

@@ -160,28 +160,25 @@ export function showPictures(root, client) {
 }
 
 // A picked file as {type, data (base64), url}, to upload. The script places it in a cell from a
-// data URL, and Sheets turns that down ("could not retrieve image from link") when the picture is
-// WebP or over about a megapixel (1024 x 1024 in area). So a picture over that area, or longer
-// than maxSide, is scaled down, and anything that isn't a small PNG, JPEG or GIF is re-encoded:
-// PNG when it has see-through pixels, else JPEG. Players download each picture through the
-// script, so a big PNG goes as JPEG when that is much smaller. GIFs small enough go as they are,
-// so they stay animated.
-const MAX_SEND = 2 * 1024 * 1024;
-const MAX_SIDE = 2048;
-const MAX_AREA = 1024 * 1024; // pixels
-const SMALL = 1024 * 1024; // bytes: a PNG, JPEG or GIF this small and within the limits goes as it is
-export async function shrink(file, maxSide = MAX_SIDE) {
+// data URL. Sheets turns that down ("could not retrieve image from link") for WebP, so a WebP is
+// re-encoded: PNG when it has see-through pixels, else JPEG. Otherwise the picture goes at full
+// size. Sheets has also been reported to turn down pictures over about a megapixel; when it does,
+// the script answers code "refused" and the page sends shrink(file, { fit: true }) instead, scaled
+// to 1024 x 1024 in area. GIFs that go as they are stay animated.
+const MAX_SEND = 5 * 1024 * 1024; // the script's limit (MAX_UPLOAD_BYTES in Code.gs)
+const FIT_AREA = 1024 * 1024; // pixels
+export async function shrink(file, { fit = false } = {}) {
   if (!/^image\/(png|jpeg|gif|webp)$/.test(file.type)) throw new Error('Pick a PNG, JPEG, GIF or WebP picture.');
   const img = await createImageBitmap(file);
-  const scale = Math.min(1, maxSide / Math.max(img.width, img.height), Math.sqrt(MAX_AREA / (img.width * img.height)));
+  const scale = fit ? Math.min(1, Math.sqrt(FIT_AREA / (img.width * img.height))) : 1;
   let blob = file;
-  if (scale < 1 || file.type === 'image/webp' || (file.size > SMALL && file.type !== 'image/gif')) {
+  if (scale < 1 || file.type === 'image/webp' || file.size > MAX_SEND) {
     const c = document.createElement('canvas');
     c.width = Math.max(1, Math.floor(img.width * scale));
     c.height = Math.max(1, Math.floor(img.height * scale));
     const ctx = c.getContext('2d');
     ctx.drawImage(img, 0, 0, c.width, c.height);
-    const encode = type => new Promise(res => c.toBlob(res, type, 0.85));
+    const encode = type => new Promise(res => c.toBlob(res, type, 0.9));
     const jpeg = () => {
       // JPEG has no see-through pixels: put the picture on white.
       ctx.globalCompositeOperation = 'destination-over';
@@ -195,17 +192,20 @@ export async function shrink(file, maxSide = MAX_SIDE) {
       if (out && out.size > MAX_SEND) out = await jpeg();
     } else out = await jpeg();
     if (!out) throw new Error('Couldn’t read that picture.');
-    if (out.size < file.size || scale < 1 || file.type === 'image/webp') blob = out;
+    blob = out;
   }
   img.close?.();
-  if (blob.size > MAX_SEND) throw new Error(file.type === 'image/gif' && blob === file ? 'That GIF is too big (over 2 MB).' : 'That picture is too big, even scaled down.');
+  if (blob.size > MAX_SEND) {
+    if (!fit) return shrink(file, { fit: true });
+    throw new Error('That picture is too big, even scaled down.');
+  }
   const data = await new Promise((res, rej) => {
     const r = new FileReader();
     r.onload = () => res(String(r.result).split(',')[1] || '');
     r.onerror = () => rej(new Error('Couldn’t read that file.'));
     r.readAsDataURL(blob);
   });
-  return { type: blob.type || file.type, data, url: URL.createObjectURL(blob) };
+  return { type: blob.type || file.type, data, url: URL.createObjectURL(blob), fitted: scale < 1 };
 }
 
 // Whether any pixel of the canvas is partly see-through.

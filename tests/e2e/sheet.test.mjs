@@ -710,10 +710,13 @@ test('a player uploads a picture for their character in edit mode; everyone sees
   assert.ok(col > 3, 'the tab got an Image column');
   assert.equal(row(testa, 'info', 'Name')[col], 'Testa', 'the Name row names the picture');
 
-  // Someone else, not signed in as Testa, sees it too; it was scaled down for the sheet.
+  // Someone else, not signed in as Testa, sees it too.
   const q = await openSheet(undefined, { as: null });
   await q.waitForSelector('a.portrait img[src]');
-  assert.equal(await q.$eval('.portrait img', i => i.naturalWidth), 1024);
+  // 1600 x 800 is over the megapixel Sheets is reported to take (the fake refuses it too), so it
+  // went again scaled down to fit.
+  const [w, hh] = await q.$eval('.portrait img', i => [i.naturalWidth, i.naturalHeight]);
+  assert.ok(w * hh <= 1024 * 1024 && w > 1400 && Math.abs(w / hh - 2) < 0.01, `${w}x${hh}`);
   assert.equal(await q.$('[data-act="pic-add"]'), null);
 
   // Edits elsewhere keep it; the owner can take it off (a second click confirms).

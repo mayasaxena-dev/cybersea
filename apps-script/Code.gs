@@ -1070,7 +1070,8 @@ function addImage_(ss, img) {
   let name = base;
   for (let k = 2; taken[name.toLowerCase()]; k++) name = base + ' ' + k;
   // Sheets fetches the picture when it's placed, and may turn it down then ("could not retrieve
-  // image from link", e.g. over about a megapixel), so it goes in first, flushed, before its name.
+  // image from link", reported for pictures over about a megapixel), so it goes in first, flushed,
+  // before its name. Code "refused" tells the site to send it again scaled down.
   const n = Math.max(sh.getLastRow(), 1) + 1;
   const picCell = sh.getRange(n, cols[1] + 1);
   try {
@@ -1079,7 +1080,7 @@ function addImage_(ss, img) {
     SpreadsheetApp.flush();
   } catch (err) {
     try { picCell.setValues([['']]); } catch (e) { /* nothing was placed */ }
-    return { ok: false, error: 'The sheet couldn’t take that picture (' + (err.message || err) + '). Try a smaller one, at most 1024 by 1024.' };
+    return { ok: false, code: 'refused', error: 'The sheet couldn’t take that picture (' + (err.message || err) + '). Try a smaller one, at most 1024 by 1024.' };
   }
   const cell = sh.getRange(n, cols[0] + 1);
   cell.setNumberFormat('@');
