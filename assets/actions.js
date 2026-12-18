@@ -5,7 +5,7 @@
 // ctx = {st(), rules(), changed(), render(), editing(), used(key, n, line, undo), keep}; used offers a change
 // for the log (usage.js).
 
-import { esc, escTxt, fmt, fmtDate, modal, closeModal, toast } from './core.js';
+import { esc, escTxt, fmt, fmtDate, modal, closeModal, toast, doRoll } from './core.js';
 import { md } from './markup.js';
 import { logId } from './codec.js';
 import { systemOf, typeOf, floorOf, trackSize, sum, effects, atSession, rollOf, cap } from './system.js';
@@ -57,28 +57,57 @@ export function makeActions(ctx) {
     };
     const moves = (pb?.moves || []).filter(m => mine(m.name)?.marked).map(m => ({ ...m, text: mine(m.name).text || m.text }));
     return [...chosen(pb?.vices || [], 'vice', true), ...chosen(pb?.oddities || [], 'oddity', false), ...moves]
-      .filter(m => atSession(when, m.meta)).map(m => ({ name: m.name, text: m.text, meta: m.meta, gains: effects(m.meta.gain) }));
+      .filter(m => atSession(when, m.meta)).map(m => ({ name: m.name, text: m.text, meta: m.meta, gains: effects(m.meta.gain), roll: rollAt(when, m.meta) }));
   }
+  // A move's roll= is made when the session time it lists first comes round (session=start,end:
+  // roll at the start; the end is when its hold runs out).
+  const rollAt = (when, meta) => (String(meta.session).toLowerCase().split(/[,|]/)[0].trim() === when ? rollOf(meta, st().stats) : null);
   let sessMoves = [];
   const gainText = e => `+${e.from ? marks(byName(e.from)) : e.n} ${word(e.role)}`;
   const sessionList = (when, none) => {
     sessMoves = sessionMoves(when);
     if (!sessMoves.length) return none ? `<div class="status">${none}</div>` : '';
     const what = m => {
-      const r = rollOf(m.meta, st().stats);
-      return [...m.gains.map(gainText), r && `roll ${r.stat ? `${r.label} ${fmt(r.mod)}` : r.label} on the Moves tab`].filter(Boolean).join(', ');
+      const r = m.roll;
+      return [...m.gains.map(gainText), r && `roll ${r.stat ? `${r.label} ${fmt(r.mod)}` : r.label}`].filter(Boolean).join(', ');
     };
     return '<div class="opts">' + sessMoves.map((m, k) =>
       `<div class="opt endm"><label class="eff"><input type="checkbox" data-eff="sess:${k}">${escTxt(m.name)}` +
       `${what(m) ? `<span class="cnt">${escTxt(what(m))}</span>` : ''}</label><div class="mbody">${md(m.text)}</div></div>`).join('') + '</div>';
   };
-  // Tick a listed move: log it, and mark what it says to.
+  // Tick a listed move: log it, and mark what it says to. Returns the ticked moves that roll, with
+  // where their log line is, for rollSessionMoves.
   function runSessionMoves(on, items) {
+    const rolls = [];
     sessMoves.forEach((m, k) => {
       if (!on(`sess:${k}`)) return;
       const got = gain(m.gains, m.name);
+      if (m.roll) rolls.push({ m, at: items.length });
       items.push(got.length ? `${m.name}: ${got.join(', ')}` : m.name);
     });
+    return rolls;
+  }
+  // After the dialog closes, each ticked move's roll waits in the roll preview, one after another;
+  // its total joins its line in the log entry, e.g. "ALCHEMY (9)".
+  function rollSessionMoves(rolls, entry) {
+    const next = i => {
+      const one = rolls[i];
+      if (!one) return;
+      const { m, at } = one;
+      const r = m.roll;
+      doRoll(r.stat || r.ask ? `${m.name} · ${r.label}` : m.name, r.mod, r.dice, ({ total }) => {
+        // The sheet may have been re-read since: find the entry again by its id.
+        const e = st().log.find(x => x.id === entry.id);
+        const line = e?.items[at];
+        if (line != null) {
+          e.items[at] = line === m.name ? `${m.name} (${total})` : line.replace(m.name, `${m.name} (${total})`);
+          ctx.changed();
+          ctx.render();
+        }
+        if (rolls[i + 1]) setTimeout(() => next(i + 1), 2500);
+      }, r);
+    };
+    next(0);
   }
 
   function markN(pipsArr, n) {
@@ -223,14 +252,15 @@ export function makeActions(ctx) {
     const on = k => !!o.querySelector(`[data-eff="${k}"]`)?.checked;
     const items = [];
     const title = label(kind);
+    let rolls = [];
     if (kind === 'session-begin') {
       for (const [i, { t, pips, have, target }] of refills().entries()) {
         const n = on(`refill:${i}`) && target > have ? markN(pips, target - have) : 0;
         if (n) items.push(`+${n} ${word(t.role) || t.name.toLowerCase()}`);
       }
-      runSessionMoves(on, items);
+      rolls = runSessionMoves(on, items);
     } else if (kind === 'session-end') {
-      runSessionMoves(on, items);
+      rolls = runSessionMoves(on, items);
     } else if (kind === 'chapter-end') {
       const cs = choices(kind);
       cs.forEach((c, k) => { if (!c.meta.pick && on(`choice:${k}`)) doChoice(c, title, items); });
@@ -291,10 +321,12 @@ export function makeActions(ctx) {
     }
     const note = (o.querySelector('.anote')?.value || '').trim();
     const at = Date.now();
-    s.log.push({ id: logId(at), at, title, items, note });
+    const entry = { id: logId(at), at, title, items, note };
+    s.log.push(entry);
     ctx.changed();
     closeModal();
     ctx.render();
+    rollSessionMoves(rolls, entry);
   }
 
   // tools(entry, i) adds buttons to an entry's header (e.g. Undo for an item use).
