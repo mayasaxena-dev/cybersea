@@ -105,6 +105,7 @@ class Range {
       throw new Error(`The number of rows in the data does not match the number of rows in the range. The data has ${values?.length} but the range has ${this.nr}.`);
     }
     values.forEach((line, r) => {
+      line.forEach(v => { if (v && v.image && v.image.refused) throw new Error('Exception: Could not retrieve image from link.'); });
       if (line.length !== this.nc) {
         throw new Error(`The number of columns in the data does not match the number of columns in the range. The data has ${line.length} but the range has ${this.nc}.`);
       }
@@ -253,6 +254,19 @@ class Spreadsheet {
 
 // Build the fake services. `tabs` is {name: [[...header], [...row], ...]} (rows as typed into the
 // sheet by hand: values starting with "=" become formulas, as in Sheets).
+// Width x height of a PNG or JPEG, read from its header; null for anything else.
+function pixelArea(type, b) {
+  if (type === 'image/png') return b.length > 24 ? b.readUInt32BE(16) * b.readUInt32BE(20) : null;
+  if (type !== 'image/jpeg') return null;
+  for (let i = 2; i + 9 < b.length;) {
+    if (b[i] !== 0xff) return null;
+    const mk = b[i + 1];
+    if (mk >= 0xc0 && mk <= 0xcf && mk !== 0xc4 && mk !== 0xc8 && mk !== 0xcc) return b.readUInt16BE(i + 5) * b.readUInt16BE(i + 7);
+    i += 2 + b.readUInt16BE(i + 2);
+  }
+  return null;
+}
+
 export function createGas({ name = 'Test Game', tabs = {}, props = {}, now = () => Date.now(), asText = false } = {}) {
   const ss = new Spreadsheet(name);
   for (const [tab, rows] of Object.entries(tabs)) seedTab(ss, tab, rows, asText);
@@ -293,6 +307,10 @@ export function createGas({ name = 'Test Game', tabs = {}, props = {}, now = () 
               const m = String(url).match(/^data:([^;,]+);base64,(.*)$/);
               if (!m) throw new Error('fake: only data URLs');
               Object.assign(pic, { type: m[1], bytes: Buffer.from(m[2], 'base64') });
+              // Like Sheets, which won't place a WebP or a PNG over about a megapixel from a data URL.
+              const b0 = pic.bytes;
+              const big = (pixelArea(m[1], b0) || 0) > 1024 * 1024;
+              if (m[1] === 'image/webp' || big) Object.defineProperty(pic, 'refused', { value: true });
               return b;
             },
             setAltTextTitle: () => b,
