@@ -140,4 +140,41 @@ test('pages without a sheet have no form for real dice', async () => {
   assert.equal(await p.$('.rfeed [data-rmanual]'), null);
 });
 
+test('while a session is running, a green dot on the die button and the roll preview says the roll goes to the table', async () => {
+  const p = await h.page();
+  await p.goto(`${h.srv.site}/sheet.html?c=Testa#join=${invite(api.url)}`);
+  await p.waitForSelector('h1.name');
+  await signIn(p, 'Testa');
+  const preview = async () => {
+    await p.click('[data-act="roll-stat"][data-i="0"]');
+    await p.waitForSelector('#toast.preview .roll-go');
+    const dot = !!(await p.$('#toast .rtable'));
+    await p.click('#toast');
+    return dot;
+  };
+  assert.equal(await p.$('.rl.live'), null, 'no session yet');
+  assert.equal(await preview(), false);
+
+  const head = ['Kind', 'Name', 'Value', 'Notes'];
+  await h.setTab(api, 'Session', [head, ['session', 'Session 1', '2026-12-18T01:00:00Z', '']]);
+  await p.waitForSelector('.rl.live');
+  assert.equal(await preview(), true);
+  assert.match(await p.getAttribute('.rl', 'title'), /session is running/);
+
+  // sharing off: the roll stays on this page, so no dot
+  await p.click('.rl');
+  await p.uncheck('.rfeed [data-rshare]');
+  assert.equal(await p.$('.rl.live'), null);
+  assert.equal(await preview(), false);
+  await p.check('.rfeed [data-rshare]');
+  await p.click('.rfeed [data-rclose]');
+  assert.ok(await p.$('.rl.live'));
+
+  // the session ends: no dot
+  await h.setTab(api, 'Session', [head, ['session', 'Session 1', '2026-12-18T01:00:00Z', '2026-12-18T02:00:00Z']]);
+  await p.waitForSelector('.rl.live', { state: 'detached' });
+  assert.equal(await preview(), false);
+  await h.setTab(api, 'Session', [head]);
+});
+
 test('no page errors', () => { assert.deepEqual(h.errors, []); });
