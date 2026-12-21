@@ -9,6 +9,7 @@ import { esc, escTxt, fmt, fmtDate, modal, closeModal, toast, doRoll } from './c
 import { md } from './markup.js';
 import { logId } from './codec.js';
 import { systemOf, typeOf, floorOf, trackSize, sum, effects, atSession, rollOf, cap } from './system.js';
+import { wealthOf, wealth, addTreasure } from './kit.js';
 
 // The actions the site knows, in the order the log shows them.
 const ORDER = ['session-begin', 'session-end', 'chapter-end', 'begin-downtime', 'leave-downtime', 'level-up'];
@@ -131,13 +132,24 @@ export function makeActions(ctx) {
     if (s) s.text = (s.text.trim() ? s.text.replace(/\s+$/, '') + '\n' : '') + `- 1 (${reason})`;
     return true;
   }
-  // gain=…: mark tracks, as many as there's room for. Returns what was marked, e.g. ["+2 luck"].
+  // Treasure is a count that carries into hoard (kit.js), so it's added as one.
+  const W = () => wealthOf(sys());
+  const isWealth = role => role === 'treasure' && !!W().t && !!track('treasure');
+  const wealthNow = () => { const w = W(); const x = wealth(st(), w); return x.hoard * w.per + x.treasure; };
+  // gain=…: mark tracks, as many as there's room for (all: every pip); -role:n erases marks instead
+  // (heals). Returns what changed, e.g. ["+2 luck", "Healed 1 harm"].
   function gain(list, reason) {
     const got = [];
     for (const e of list) {
-      const want = e.from ? marks(byName(e.from)) : e.n || 0;
+      if (e.heal) {
+        const n = healN(e.role, e.n ?? Infinity);
+        if (n) got.push(`Healed ${n} ${word(e.role)}`);
+        continue;
+      }
+      const want = e.from ? marks(byName(e.from)) : e.n ?? Infinity;
       let n = 0;
       if (e.role === 'xp') while (n < want && markXp(reason)) n++;
+      else if (isWealth(e.role) && Number.isFinite(want)) { if (addTreasure(st(), W(), want)) n = want; }
       else if (track(e.role)) n = markN(track(e.role).pips, want);
       if (n) got.push(`+${n} ${word(e.role)}`);
     }
@@ -379,40 +391,120 @@ export function makeActions(ctx) {
     return '';
   }
 
-  // What a move spends outright (spend=luck:1; luck:x asks how much), and whether there's enough.
+  // What a move spends outright, from its spend= (see system.js), and whether there's enough:
+  // luck:1, luck:x (the player says how much), luck:1-2 (at least 1, at most 2), treasure:1, or
+  // bond:1 (from one bond the player picks, with marks not yet spent).
+  const isBond = role => role === 'bond' || role === 'bonds';
+  const freeMarks = b => b.pips.filter(v => v === 1).length;
   function cost(move) {
     const e = effects(move.meta?.spend)[0];
-    const t = e && track(e.role);
+    if (!e || e.heal) return null;
+    const min = e.n || 1;
+    const max = e.max ?? (e.n == null ? Infinity : e.n);
+    if (isBond(e.role)) {
+      const bonds = st().bonds.filter(b => freeMarks(b) >= min);
+      const have = Math.max(0, ...st().bonds.map(freeMarks));
+      return { role: 'bond', bond: true, word: e.role === 'bonds' ? 'bond' : e.role, n: e.n, min, max, have, bonds, ok: bonds.length > 0 };
+    }
+    if (isWealth(e.role)) {
+      const have = wealthNow();
+      return { role: e.role, word: word(e.role), n: e.n, min, max, have, ok: have >= min };
+    }
+    const t = track(e.role);
     if (!t) return null;
     const have = marks(t);
-    return { role: e.role, word: word(e.role), n: e.n, have, ok: have >= (e.n || 1) };
+    return { role: e.role, word: word(e.role), n: e.n, min, max, have, ok: have >= min };
   }
+  // The cost as a button says it: "1 luck", "1-2 bond", "Luck".
+  const costLabel = c => (c.n == null ? cap(c.word) : c.max > c.n && Number.isFinite(c.max) ? `${c.n}-${c.max} ${c.word}` : `${c.n} ${c.word}`);
 
-  function spend(move) {
+  // Spend what a move costs. Bonds, and costs where the player says how much, ask first. then(k)
+  // runs after spending k, e.g. to roll the move (a roll that adds what was spent starts at k).
+  function spend(move, then) {
     const c = cost(move);
     if (!c?.ok) return;
-    const take = n => {
-      const undo = ctx.keep?.tracks(track(c.role).name);
-      const l = track(c.role).pips;
+    const take = (n, j) => {
       let done = 0;
-      for (let j = l.length - 1; j >= 0 && done < n; j--) if (l[j] === 1) { l[j] = 0; done++; }
+      let line;
+      let undo;
+      let what;
+      if (c.bond) {
+        const b = st().bonds[j];
+        if (!b) return;
+        undo = ctx.keep?.bond(b.name);
+        for (let i = b.pips.length - 1; i >= 0 && done < n; i--) if (b.pips[i] === 1) { b.pips[i] = 2; done++; }
+        what = `${done} ${c.word} with ${b.name}`;
+        line = k => `${move.name}: ${c.word} with ${b.name} −${k}`;
+      } else if (isWealth(c.role)) {
+        const w = W();
+        undo = ctx.keep?.tracks(w.t, w.h);
+        if (addTreasure(st(), w, -n)) done = n;
+        what = `${done} ${c.word}`;
+        line = k => `${move.name}: ${w.t} −${k}`;
+      } else {
+        undo = ctx.keep?.tracks(track(c.role).name);
+        const l = track(c.role).pips;
+        for (let i = l.length - 1; i >= 0 && done < n; i--) if (l[i] === 1) { l[i] = 0; done++; }
+        const name = track(c.role).name;
+        what = `${done} ${c.word}`;
+        line = k => `${move.name}: ${name} −${k}`;
+      }
+      if (!done) return;
       ctx.changed();
       ctx.render();
-      toast(`Spent ${done} ${c.word}: ${move.name} (${c.have - done} left)`);
-      const name = track(c.role).name;
-      ctx.used?.(`spend:${move.name}`, done, k => `${move.name}: ${name} −${k}`, undo);
+      const left = c.bond ? freeMarks(st().bonds[j]) : c.role && isWealth(c.role) ? wealthNow() : c.have - done;
+      toast(`Spent ${what}: ${move.name} (${left} left)`);
+      ctx.used?.(`spend:${move.name}${c.bond ? `:${st().bonds[j].name}` : ''}`, done, line, undo);
+      then?.(done);
     };
-    if (c.n) { take(c.n); return; }
+    const asks = c.max > c.min;
+    if (!c.bond && !asks) { take(c.min); return; }
+    const top = b => Math.min(c.max, b ? freeMarks(b) : c.have);
+    const roll = then ? ' and roll' : '';
+    const who = c.bond ? `<div class="opts" role="radiogroup" aria-label="${esc(cap(c.word))}">${st().bonds.map((b, j) => [b, j]).filter(([b]) => freeMarks(b) >= c.min).map(([b, j], k) =>
+      `<label class="optl"><input type="radio" name="spend-bond" value="${j}"${k ? '' : ' checked'}><span>${escTxt(b.name)}</span><span class="cnt">${freeMarks(b)}</span></label>`).join('')}</div>` : '';
+    const first = c.bond ? c.bonds[0] : null;
+    const num = asks ? `<label class="field"><span class="lbl">${escTxt(cap(c.word))} to spend</span><input class="in" type="number" data-spend-n min="${c.min}" max="${top(first)}" value="${c.min}"></label>` : '';
     const o = modal(`<div class="prow"><h2>${escTxt(move.name)}</h2><span class="grow"></span><button class="mini" data-close aria-label="Close">×</button></div>
-      <label class="field"><span class="lbl">${escTxt(cap(c.word))} to spend (${c.have})</span><input class="in" type="number" data-spend-n min="1" max="${c.have}" value="1"></label>
-      <div class="prow"><span class="grow"></span><button class="pbtn" data-close>Cancel</button><button class="pbtn primary" data-spend>Spend ${escTxt(c.word)}</button></div>`, { label: move.name });
-    o.querySelector('[data-spend-n]').focus();
+      ${who}${num}
+      <div class="prow"><span class="grow"></span><button class="pbtn" data-close>Cancel</button><button class="pbtn primary" data-spend>Spend ${escTxt(c.word)}${roll}</button></div>`, { label: move.name });
+    const pick = () => +(o.querySelector('input[name=spend-bond]:checked')?.value ?? -1);
+    (o.querySelector('[data-spend-n]') || o.querySelector('input[name=spend-bond]:checked'))?.focus();
+    o.addEventListener('change', e => {
+      const n = o.querySelector('[data-spend-n]');
+      if (e.target.name === 'spend-bond' && n) { n.max = top(st().bonds[pick()]); if (+n.value > +n.max) n.value = n.max; }
+    });
     o.addEventListener('click', e => {
       if (!e.target.closest('[data-spend]')) return;
-      const n = Math.min(c.have, Math.max(1, parseInt(o.querySelector('[data-spend-n]').value, 10) || 1));
+      const j = c.bond ? pick() : -1;
+      const most = top(c.bond ? st().bonds[j] : null);
+      const n = asks ? Math.min(most, Math.max(c.min, parseInt(o.querySelector('[data-spend-n]').value, 10) || c.min)) : c.min;
       closeModal();
-      take(n);
+      take(n, j);
     });
+  }
+
+  // What a 2d6 roll's result marks (hit=, strong=, weak=, miss= on the move's row), as a label and
+  // a run() that marks it and offers it for the log; null if it marks nothing.
+  function result(move, total) {
+    const m = move.meta || {};
+    const band = total >= 10 ? ['hit', 'strong'] : total >= 7 ? ['hit', 'weak'] : ['miss'];
+    const list = band.flatMap(k => effects(m[k]));
+    if (!list.length) return null;
+    const text = list.map(e => (e.heal ? `Heal ${e.n ?? 'all'} ${word(e.role)}` : `+${e.from ? marks(byName(e.from)) : e.n ?? 'all'} ${word(e.role)}`)).join(', ');
+    return {
+      label: text,
+      run() {
+        const names = [...new Set(list.flatMap(e => (isWealth(e.role) && !e.heal ? [W().t, W().h] : [track(e.role)?.name])).filter(Boolean))];
+        const undoT = names.length ? ctx.keep?.tracks(...names) : null;
+        const undoX = list.some(e => e.role === 'xp') ? ctx.keep?.section(sys().title('xp')) : null;
+        const got = gain(list, move.name);
+        if (!got.length) { toast('Nothing left to mark.'); return; }
+        ctx.changed();
+        ctx.render();
+        ctx.used?.(`result:${move.name}:${Date.now()}`, 1, () => `${move.name}: ${got.join(', ')}`, () => { undoT?.(); undoX?.(); });
+      },
+    };
   }
 
   // Count downtime moves rolled during downtime.
@@ -423,5 +515,5 @@ export function makeActions(ctx) {
     return true;
   }
 
-  return { open, logHTML, noteRoll, forMove, why, cost, spend, dtGroup };
+  return { open, logHTML, noteRoll, forMove, why, cost, costLabel, spend, result, dtGroup };
 }
