@@ -12,7 +12,7 @@
  * carrying any passphrase as "key".
  *
  * Tabs: Rules (Kind|Group|Name|Text|Meta|Vis, plus optional Override name|Override text|Override
- * meta columns, found by their headers), System (the game's mechanics), GM, Lore, Ship, Map (the world: see mapRows_),
+ * meta columns, found by their headers), System (the game's mechanics), GM, World, Ship, Map (the world: see mapRows_),
  * Images (pictures by name: see namedImages_), Rolls (dice the crew shared: see roll_), Session
  * (the shared session desktop: see CREW_ROWS) and NPCs (what the GM shared of each NPC), and one
  * tab per character (Kind|Name|Value|Notes, plus an optional Image column: see picture_). Tabs starting with "_" and README are ignored. The tabs the site
@@ -26,7 +26,7 @@
  * @OnlyCurrentDoc
  */
 
-const API_VERSION = 12; // the site turns away a script older than the one it needs (assets/api.js)
+const API_VERSION = 13; // the site turns away a script older than the one it needs (assets/api.js)
 const HEADER = ['Kind', 'Name', 'Value', 'Notes'];
 const RULES_HEADER = ['Kind', 'Group', 'Name', 'Text', 'Meta', 'Vis'];
 // The game's mechanics (stats, tracks, starting cards, options): read by everyone, edited only in Sheets.
@@ -47,12 +47,12 @@ const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
 const MAP_HEADER = ['Region', 'Location', 'Level', 'Image', 'Text', 'GM notes', 'Shown', 'On', 'Where', 'Depth'];
 // A Where cell: blank, all, 3 or 4 numbers (center across, down, width[, height] in percent), or 3+ x,y corners.
 const WHERE_RE = /^(all|-?\d+(\.\d+)?(\s+-?\d+(\.\d+)?){2,3}|-?\d+(\.\d+)?,-?\d+(\.\d+)?(\s+-?\d+(\.\d+)?,-?\d+(\.\d+)?){2,})?$/i;
-// The Images tab: every picture once, by name. An Image cell (Map, Lore, a character's) can name one (see imageTokens_).
+// The Images tab: every picture once, by name. An Image cell (Map, World, a character's) can name one (see imageTokens_).
 const IMAGES_TAB = 'Images';
 const IMAGES_HEADER = ['Name', 'Image'];
 // Tabs with an optional Image column after Notes (see imageColIn_). A character's (or the ship's)
 // picture is its info|Name row's Image (see picture_).
-const PICTURE_KINDS = ['lore', 'character', 'ship'];
+const PICTURE_KINDS = ['world', 'character', 'ship'];
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024; // a picture the GM adds from the site
 // Sheets won't place a WebP picture in a cell from a data URL (the site re-encodes them).
 const UPLOAD_TYPES = ['image/png', 'image/jpeg', 'image/gif'];
@@ -178,7 +178,7 @@ function forbidden_() {
 /* ---------- tabs ---------- */
 
 // Tabs named one of these are that kind; any other tab (but README and _hidden ones) is a character.
-const TAB_KINDS = ['rules', 'system', 'gm', 'lore', 'ship', 'map', 'feedback', 'images', 'rolls', 'session', 'npcs'];
+const TAB_KINDS = ['rules', 'system', 'gm', 'world', 'ship', 'map', 'feedback', 'images', 'rolls', 'session', 'npcs'];
 // Kinds the site never patches (tools/xlsx keeps the same lists). Rolls change only through roll_ and unroll_.
 const SHEETS_ONLY = ['rules', 'system', 'map', 'feedback', 'images', 'rolls'];
 const sheetsOnly_ = kind => SHEETS_ONLY.indexOf(kind) >= 0;
@@ -244,7 +244,7 @@ function table_(sh, kind, role, named) {
     if (tokens) imgs.push(tokens[n]);
   });
   if (fixed) return { d: digest_(rows), rows };
-  // An Image column (Lore's, a character's): imgs[i] is rows[i]'s picture, sent beside the rows so that rows stay
+  // An Image column (World's, a character's): imgs[i] is rows[i]'s picture, sent beside the rows so that rows stay
   // Kind|Name|Value|Notes for the site to edit (see imageTokens_).
   return tokens && imgs.some(Boolean) ? { d: digest_([rows, vers, imgs]), rows, vers, imgs } : { d: digest_([rows, vers]), rows, vers };
 }
@@ -793,7 +793,7 @@ function rollsTable_(sh) {
   return { d: digest_(rows), rows };
 }
 
-/* create {tab, rows}: a new character tab (or a missing Ship/Lore tab; a GM tab needs the GM key) */
+/* create {tab, rows}: a new character tab (or a missing Ship/World tab; a GM tab needs the GM key) */
 function create_(role, req) {
   const name = String(req.tab || '').trim();
   if (!name || name.length > MAX_TAB_NAME || /[\[\]*?\/\\:]/.test(name)) {
@@ -1220,7 +1220,7 @@ function isCellImage_(v) {
 }
 
 /*
- * image {tab: 'Map' (the default), 'Images', or Lore, a character's tab or Ship, row, have} -> {d, type, data (base64)}: the picture
+ * image {tab: 'Map' (the default), 'Images', or World, a character's tab or Ship, row, have} -> {d, type, data (base64)}: the picture
  * placed in that row's Image cell, if the caller can see the row. The crew see an Images row only
  * while a Map row they can see, or a row of a tab with an Image column, names it. d is the picture's digest; when it's
  * have (the digest of the copy the page kept), the answer is just {d, same: true}.
@@ -1263,7 +1263,7 @@ function image_(role, req) {
   return { ok: true, d, type: String(blob.getContentType() || 'image/png'), data: Utilities.base64Encode(bytes) };
 }
 
-// Whether a Map row the crew can see, or a row of Lore, a character's tab or Ship (see pictureTokens_), has the picture
+// Whether a Map row the crew can see, or a row of World, a character's tab or Ship (see pictureTokens_), has the picture
 // token. Remembered for DIGEST_SECONDS under those tabs' and the Images tab's generations (see
 // digests_), since a page asks once for each of its pictures.
 function namedOnSight_(ss, token) {
@@ -1320,7 +1320,7 @@ const RULES_KINDS = ['move', 'procedure', 'house', 'advance', 'playbook', 'vice'
 const SYSTEM_KINDS = ['stat', 'track', 'section', 'choice'];
 const SHEET_KINDS = ['info', 'stat', 'track', 'bond', 'sheet', 'notes', 'jot', 'kit', 'item', 'cargo', 'crew', 'move', 'special', 'advance', 'log', 'state', 'signin'];
 const SESSION_KINDS = ['folder', 'session', 'share', 'note', 'window', 'prompt', 'done', 'rolls', 'focus'];
-const NPCS_KINDS = ['npc', 'harm', 'crew'];
+const NPCS_KINDS = ['npc', 'harm', 'faction', 'crew'];
 const GUARD_NOTE = 'Cybersea: ';
 
 function setUpChecks() {

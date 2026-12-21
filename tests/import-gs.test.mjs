@@ -62,7 +62,7 @@ test('keeps formatting, widths, frozen rows, hidden tabs and columns', () => {
   const { replace, sheet } = setup();
   const res = replace([
     ...FRESH.slice(0, 3),
-    { name: 'Lore', freeze: { rows: 1, cols: 1 }, cols: [{ min: 2, max: 3, width: 20, hidden: true }],
+    { name: 'World', freeze: { rows: 1, cols: 1 }, cols: [{ min: 2, max: 3, width: 20, hidden: true }],
       rows: [[...H, 'Image'], ['place', 'Port', { v: 'A port.', s: 3 }, '', { f: 'IMAGE("https://example.com/a.png")' }], ['n', 'Count', { v: 7, s: 0 }, { v: true, s: 0 }, '']] },
     FRESH[3],
   ]);
@@ -79,13 +79,13 @@ test('keeps formatting, widths, frozen rows, hidden tabs and columns', () => {
   assert.equal(sheet('_Overrides').isSheetHidden(), true);
   assert.equal(rules.isSheetHidden(), false);
 
-  const lore = sheet('Lore');
-  assert.equal(lore.getFrozenColumns(), 1);
-  assert.equal(lore.isColumnHiddenByUser(2) && lore.isColumnHiddenByUser(3), true);
-  assert.equal(lore.isColumnHiddenByUser(4), false);
-  assert.equal(lore.cell(2, 3).wrap, true);
-  assert.deepEqual(lore.getRange(2, 5).getFormulas(), [['=IMAGE("https://example.com/a.png")']]);
-  assert.deepEqual(lore.getRange(3, 3, 1, 2).getValues(), [[7, true]]);
+  const world = sheet('World');
+  assert.equal(world.getFrozenColumns(), 1);
+  assert.equal(world.isColumnHiddenByUser(2) && world.isColumnHiddenByUser(3), true);
+  assert.equal(world.isColumnHiddenByUser(4), false);
+  assert.equal(world.cell(2, 3).wrap, true);
+  assert.deepEqual(world.getRange(2, 5).getFormulas(), [['=IMAGE("https://example.com/a.png")']]);
+  assert.deepEqual(world.getRange(3, 3, 1, 2).getValues(), [[7, true]]);
 });
 
 test('keeps list data validation, and says what it left out', () => {
@@ -408,7 +408,7 @@ test('imports a workbook built by tools/xlsx with openpyxl, then mechanics.py', 
   execFileSync('python3', ['-I', 'tools/xlsx/mechanics.py', '--mechanics', mech, built, '--out', out]);
 
   const { api, ctx, names } = setup();
-  assert.equal(ctx.openXlsx_('game.xlsx', readFileSync(out).toString('base64'), null).book.schema, 1, 'the schema build.py wrote');
+  assert.equal(ctx.openXlsx_('game.xlsx', readFileSync(out).toString('base64'), null).book.schema, 2, 'the schema build.py wrote');
   const res = ctx.replaceWithXlsx('game.xlsx', readFileSync(out).toString('base64'));
   assert.equal(res.ok, true, res.error);
   assert.ok(names().includes('System') && names().includes('Nexa'), names().join(', '));

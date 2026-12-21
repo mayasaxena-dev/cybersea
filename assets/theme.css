@@ -470,6 +470,14 @@ span.pip.skull.on::before{inset:-3.33px}
 .tagchip{padding:3px 8px;border:1px solid var(--line);border-radius:999px;font:600 11px/1 "Chakra Petch",sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--blue)}
 .tagchip[title]{cursor:help}
 .npcadd{margin-top:8px}
+/* World page: an entry's NPCs, nested in it */
+.npcs{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.npcs>.lbl{display:block;margin-bottom:10px}
+.card .card.npc{background:var(--panel2);margin-bottom:12px}
+.card.npc .shead h2{font-size:13px}
+.card.npc .field{display:flex;align-items:center;gap:8px;margin:6px 0}
+.card.npc .field select{flex:1;min-width:0}
+.card.npc>.lbl{display:block;margin:10px 0 4px}
 .pill.vice{border-color:var(--pink);color:var(--pink)}
 
 /* diag page */

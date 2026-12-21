@@ -1,4 +1,4 @@
-// Pictures from the spreadsheet: the Image column of the Map and Lore tabs, and of a character's
+// Pictures from the spreadsheet: the Image column of the Map and World tabs, and of a character's
 // tab (or Ship), whose info|Name row's Image is their picture. A cell holds a picture placed in
 // it, which the sheet sends as "row:N" (the script then sends its bytes, op "image"), an =IMAGE()
 // formula, sent as its https address, or the name of a row of the Images tab, sent as what that

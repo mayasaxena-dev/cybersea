@@ -191,7 +191,7 @@ export function freeName(name, taken) {
   return n;
 }
 
-// Kind | Name | Value | Notes rows (the GM and Lore tabs) as entries to edit, and back.
+// Kind | Name | Value | Notes rows (the GM and World tabs) as entries to edit, and back.
 export const toEntries = (rows, lowerKind = false) => rows.filter(r => String(r[0]).trim() && String(r[1]).trim())
   .map(([kind, name, value = '', notes = '']) => ({ kind: lowerKind ? String(kind).trim().toLowerCase() : String(kind).trim(), name: String(name).trim(), value, notes }));
 export const toRows = es => es.map(e => [e.kind, e.name, e.value, e.notes]);
@@ -318,17 +318,15 @@ export function askKey(client, message = '') {
 }
 
 /* ---------- top bar ---------- */
-const PAGES = [['home', 'index.html', 'Crew'], ['ship', 'ship.html', 'Ship'], ['lore', 'lore.html', 'Lore'], ['npcs', 'npcs.html', 'NPCs'], ['map', 'map.html', 'Map'], ['rules', 'rules.html', 'Rules'], ['session', 'session.html', 'Session'], ['gm', 'gm.html', 'GM']];
+const PAGES = [['home', 'index.html', 'Crew'], ['ship', 'ship.html', 'Ship'], ['world', 'world.html', 'World'], ['map', 'map.html', 'Map'], ['rules', 'rules.html', 'Rules'], ['session', 'session.html', 'Session'], ['gm', 'gm.html', 'GM']];
 
 // The Session page is shared on screen, so it never links to the GM page or offers the GM link,
-// even to the GM. The Session link is lit while a session is running; NPCs shows once the GM has
-// shared one.
+// even to the GM. The Session link is lit while a session is running.
 let navPage = '';
 const sessionLive = client => !!client && !!parseSession(client.tab(SESSION_TAB).rows).current;
-const hasNpcs = client => !!client?.list.some(t => t.kind === 'npcs');
 export function navHTML(client, page) {
   const g = client?.game;
-  const links = PAGES.filter(([k]) => (k !== 'gm' || (client?.role === 'gm' && page !== 'session')) && (k !== 'npcs' || hasNpcs(client) || page === 'npcs'))
+  const links = PAGES.filter(([k]) => (k !== 'gm' || (client?.role === 'gm' && page !== 'session')))
     .map(([k, file, label]) => `<a href="${esc(href(file, g))}"${k === page ? ' aria-current="page"' : ''}${k === 'session' && sessionLive(client) ? ' class="live" title="A session is running"' : ''}>${label}</a>`).join('');
   return `<nav class="gnav">
     <a class="gname" href="${esc(href('index.html', g))}">${escTxt(g?.name || 'Cybersea')}</a>

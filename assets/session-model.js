@@ -26,10 +26,10 @@ export const ACTIONS = ['session-begin', 'session-end', 'chapter-end'];
 export const MAP_WIN = 'map';
 // What can be shared, and what the share's ref names (the body is its own text, kept in the row):
 //   place: <place>   level: <place> / <level>   region: <region>   (the Map tab)
-//   lore: <category> / <title>   (the Lore tab; secrets and notes are copied there first)
+//   world: <category> / <title>   (the World tab; secrets and notes are copied there first)
 //   rule: <name>   npc: <name> (the NPCs tab)   clock: <name> (body: its pips)
 //   crew: <character>   ship   picture: <tab> / <kind or place> / <name>   scene: <title> (body: text)
-export const SHARE_TYPES = ['place', 'level', 'region', 'lore', 'rule', 'npc', 'clock', 'crew', 'ship', 'picture', 'scene'];
+export const SHARE_TYPES = ['place', 'level', 'region', 'world', 'rule', 'npc', 'clock', 'crew', 'ship', 'picture', 'scene'];
 
 const low = s => String(s ?? '').trim().toLowerCase();
 const trim = s => String(s ?? '').trim();
@@ -118,12 +118,12 @@ export function owedPrompt(s, who) {
   return open.sort((a, b) => b.stamp.localeCompare(a.stamp))[0] || null;
 }
 
-// A lore entry is new while the session it was shared in is running.
-export function isNewLore(s, category, title) {
+// A World entry is new while the session it was shared in is running.
+export function isNewWorld(s, category, title) {
   if (!s.current) return false;
   const start = Date.parse(s.current.start) || 0;
   const want = low(joinRef(category, title));
-  return s.items.some(i => i.kind === 'share' && i.type === 'lore' && low(i.ref) === want && i.at >= start);
+  return s.items.some(i => i.kind === 'share' && i.type === 'world' && low(i.ref) === want && i.at >= start);
 }
 
 // The rows that put a share, note or window in, or take one out.
@@ -140,8 +140,9 @@ export function nextBox(s) {
 export const topZ = s => Math.max(0, ...s.windows.map(w => w.z)) + 1;
 
 // Sharing an NPC: the parts ticked replace what the crew had of those parts; the rest stays.
-// parts: {tags, harm, notes} (each a string, or undefined when not ticked). Returns the NPCs tab's
-// rows after the share.
+// parts: {tags, harm, notes} (each a string, or undefined when not ticked), and faction (the World
+// entry the NPC goes under, always sent: blank takes it out of any). Returns the NPCs tab's rows
+// after the share.
 export function mergeNpc(rows, name, parts) {
   const out = rows.map(r => r.slice());
   const find = kind => out.find(r => rowKey(r[0], r[1]) === rowKey(kind, name));
@@ -154,18 +155,25 @@ export function mergeNpc(rows, name, parts) {
     if (h) h[2] = parts.harm;
     else if (parts.harm) out.push(['harm', name, parts.harm, '']);
   }
+  if (parts.faction !== undefined) {
+    const f = find('faction');
+    if (f) f[2] = parts.faction;
+    else if (parts.faction) out.push(['faction', name, parts.faction, '']);
+  }
   return out;
 }
 
-// The NPCs tab as NPCs: [{name, tags, notes, harm, crew}].
+// The NPCs tab as NPCs: [{name, tags, notes, harm, faction, crew}]. faction names the World entry
+// the NPC shows under (see world.js).
 export function parseNpcs(rows = []) {
   const by = new Map();
-  const get = name => { const k = low(name); if (!by.has(k)) by.set(k, { name: trim(name), tags: '', notes: '', harm: '', crew: '' }); return by.get(k); };
+  const get = name => { const k = low(name); if (!by.has(k)) by.set(k, { name: trim(name), tags: '', notes: '', harm: '', faction: '', crew: '' }); return by.get(k); };
   for (const [k, name = '', value = '', notes = ''] of rows) {
     if (!trim(name)) continue;
     const kind = low(k);
     if (kind === 'npc') Object.assign(get(name), { tags: String(value ?? ''), notes: String(notes ?? '') });
     else if (kind === 'harm') get(name).harm = String(value ?? '');
+    else if (kind === 'faction') get(name).faction = trim(value);
     else if (kind === 'crew') get(name).crew = String(value ?? '');
   }
   return [...by.values()].filter(n => rows.some(r => low(r[0]) === 'npc' && low(r[1]) === low(n.name)));

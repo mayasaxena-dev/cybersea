@@ -332,7 +332,9 @@ function listOf_(formula) {
 // tools/xlsx/build.py's SCHEMA must match schema_() (tests/import-gs.test.mjs checks). E.g.
 //   { about: 'Inventory tab renamed Kit', tab: n => (/^inventory$/i.test(n) ? 'Kit' : n),
 //     rows: t => t.rows.forEach(r => { if (/^inventory$/i.test(r[0])) r[0] = 'kit'; }) }
-const MIGRATIONS = [];
+const MIGRATIONS = [
+  { about: 'Lore tab renamed World', tab: n => (/^\s*lore\s*$/i.test(n) ? 'World' : n) },
+];
 const SCHEMA_PROPERTY = 'Cybersea schema';
 const BASE_TAB = '_Import';
 const BASE_HEADER = ['Tab', 'Schema', 'Side', 'Row'];

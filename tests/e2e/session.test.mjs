@@ -1,4 +1,4 @@
-// Browser tests for the Session page, the GM's Share buttons and the crew's NPCs page.
+// Browser tests for the Session page, the GM's Share buttons and the crew's NPCs on the World page.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { harness, invite, polls, signIn, until } from './harness.mjs';
@@ -122,11 +122,11 @@ test('a place the GM shows is on the Map app, which the GM opens for everyone', 
   await g.close();
 });
 
-test('shared lore is new while the session runs; a shared secret goes on the Lore page', async () => {
-  const g = await gm('lore.html');
+test('a shared World entry is new while the session runs; a shared secret goes on the World page', async () => {
+  const g = await gm('world.html');
   await g.waitForSelector('[data-share*="Gull Harbor"]');
   await shareTo(g, '[data-share*="Gull Harbor"]:not(:has-text("picture"))', 'Session 1: Rain');
-  const p = await player('lore.html');
+  const p = await player('world.html');
   await p.waitForSelector('text=Gull Harbor');
   assert.ok(await until(() => p.$(':has-text("Gull Harbor") >> .pill:has-text("New")')), 'marked new');
 
@@ -134,16 +134,15 @@ test('shared lore is new while the session runs; a shared secret goes on the Lor
   await gp.click('[data-tab="notes"]');
   await gp.waitForSelector('[data-share*="secret"]');
   await shareTo(gp, '[data-share*="secret"]', 'Session 1: Rain');
-  assert.ok(await until(async () => (await h.tab(api, 'Lore')).some(r => r[0] === 'Revealed' && r[1] === 'Twist' && r[2] === 'The map is fake.')));
-  assert.ok(await until(async () => rowsOf(await sessionRows(), 'share').some(r => r[3] === 'lore: Revealed / Twist')));
+  assert.ok(await until(async () => (await h.tab(api, 'World')).some(r => r[0] === 'Revealed' && r[1] === 'Twist' && r[2] === 'The map is fake.')));
+  assert.ok(await until(async () => rowsOf(await sessionRows(), 'share').some(r => r[3] === 'world: Revealed / Twist')));
   await p.reload();
   await p.waitForSelector('text=The map is fake.');
   for (const x of [p, g, gp]) await x.close();
 });
 
 test('NPCs: the GM shares ticked parts, re-sharing merges, and the crew keep notes on them', async () => {
-  const g = await gm('gm.html');
-  await g.click('[data-tab="npcs"]');
+  const g = await gm('world.html');
   await g.waitForSelector('[data-share*="Captain Vex"]');
   // Tags only, first.
   await g.click('[data-share*="Captain Vex"]');
@@ -154,9 +153,9 @@ test('NPCs: the GM shares ticked parts, re-sharing merges, and the crew keep not
   let npcs = await until(async () => { const t = await h.tab(api, 'NPCs'); return t.length && t; });
   assert.deepEqual(npcs.find(r => r[0] === 'npc').slice(1, 4), ['Captain Vex', 'jumpy, loud', '']);
 
-  const p = await player('npcs.html');
-  await p.waitForSelector('.card:has-text("Captain Vex")');
-  assert.doesNotMatch(await p.textContent('.card'), /Owes the crew money/);
+  const p = await player('world.html');
+  await p.waitForSelector('.card.npc:has-text("Captain Vex")');
+  assert.doesNotMatch(await p.textContent('.card.npc'), /Owes the crew money/);
   await p.fill('textarea[data-crew="Captain Vex"]', 'Do not trust.');
   assert.ok(await until(async () => (await h.tab(api, 'NPCs')).some(r => r[0] === 'crew' && r[2] === 'Do not trust.')));
 
@@ -169,7 +168,20 @@ test('NPCs: the GM shares ticked parts, re-sharing merges, and the crew keep not
   assert.deepEqual(npcs.find(r => r[0] === 'npc').slice(1, 4), ['Captain Vex', 'jumpy, loud', 'Owes the crew money.']);
   assert.ok(npcs.some(r => r[0] === 'crew' && r[2] === 'Do not trust.'));
   await p.click('h2:has-text("Captain Vex")'); // done typing: the page catches up
-  assert.ok(await until(async () => /Owes the crew money/.test(await p.textContent('.card'))));
+  assert.ok(await until(async () => /Owes the crew money/.test(await p.textContent('.card.npc'))));
+
+  // A faction the GM gives an NPC reaches the crew only once shared: then it sits in that World entry.
+  const gmRows = (await h.tab(api, 'GM')).map(r => r.slice(0, 4));
+  await h.setTab(api, 'GM', [['Kind', 'Name', 'Value', 'Notes'], ...gmRows, ['faction', 'Captain Vex', 'Gull Harbor', '']]);
+  await g.waitForSelector('.card.wide:has-text("A rainy port.") [data-share*="Captain Vex"]');
+  await polls(p);
+  assert.equal(await p.$('.card.wide .card.npc'), null, 'not shared yet');
+  await g.click('[data-share*="Captain Vex"]');
+  for (const part of ['tags', 'harm', 'notes']) if (await g.$(`[role="dialog"] [data-part="${part}"]:checked`)) await g.uncheck(`[role="dialog"] [data-part="${part}"]`);
+  await g.click('[role="dialog"] [data-go]');
+  await g.waitForSelector('[role="dialog"]', { state: 'detached' });
+  await p.waitForSelector('.card.wide:has-text("A rainy port.") .card.npc:has-text("Captain Vex")');
+  await h.setTab(api, 'GM', [['Kind', 'Name', 'Value', 'Notes'], ...gmRows]);
   await p.close();
   await g.close();
 });
@@ -211,8 +223,8 @@ test('the GM deletes a share from its folder only, or everywhere', async () => {
   assert.ok(await until(() => s.$('.desktop .win .strips span')), 'its picture glitches now and then');
   await s.click('.preview [data-del]');
   await s.click('[role="dialog"] [data-here]');
-  assert.ok(await until(async () => !rowsOf(await sessionRows(), 'share').some(r => r[3] === 'lore: Place / Gull Harbor' || r[3].endsWith('/ Gull Harbor'))));
-  assert.ok((await h.tab(api, 'Lore')).some(r => r[1] === 'Gull Harbor'), 'still on the Lore page');
+  assert.ok(await until(async () => !rowsOf(await sessionRows(), 'share').some(r => r[3] === 'world: Place / Gull Harbor' || r[3].endsWith('/ Gull Harbor'))));
+  assert.ok((await h.tab(api, 'World')).some(r => r[1] === 'Gull Harbor'), 'still on the World page');
 
   await s.close();
 });
