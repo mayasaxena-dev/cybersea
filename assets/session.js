@@ -59,7 +59,7 @@ function closeApp(id) { delete apps[id]; saveApps(); render(); }
 
 /* ---------- what a share shows ---------- */
 const mapRows = () => client.tab('Map').rows;
-const loreRow = (cat, title) => client.tab('Lore').rows.find(r => rowKey(r[0], r[1]) === rowKey(cat, title));
+const worldRow = (cat, title) => client.tab('World').rows.find(r => rowKey(r[0], r[1]) === rowKey(cat, title));
 const placeOf = name => mapRows().find(r => low(r[1]) === low(name) && !String(r[2]).trim());
 const levelOf = (place, level) => mapRows().find(r => low(r[1]) === low(place) && low(r[2]) === low(level));
 const levelsOf = name => mapRows().filter(r => low(r[1]) === low(name) && String(r[2]).trim());
@@ -70,11 +70,11 @@ function titleOf(it) {
   if (it.type === 'map') return 'Map';
   if (it.type === 'note') return `Note from ${it.author || 'someone'}`;
   if (it.type === 'ship') return 'The ship';
-  if (it.type === 'lore' || it.type === 'picture' || it.type === 'level') return refParts(it.ref).pop();
+  if (it.type === 'world' || it.type === 'picture' || it.type === 'level') return refParts(it.ref).pop();
   return it.ref || it.type;
 }
 // The desktop's icons (assets/icons): pixel art, in the site's teal.
-const ICONS = { map: 'web', place: 'web', level: 'web', region: 'web', lore: 'file', rule: 'file', npc: 'computer', clock: 'hourglass', crew: 'computer', ship: 'disk', picture: 'photo', scene: 'star1', note: 'message' };
+const ICONS = { map: 'web', place: 'web', level: 'web', region: 'web', world: 'file', rule: 'file', npc: 'computer', clock: 'hourglass', crew: 'computer', ship: 'disk', picture: 'photo', scene: 'star1', note: 'message' };
 const icon = name => `<img class="ico" src="assets/icons/${name}.svg" alt="">`;
 const iconOf = it => icon(ICONS[it.type] || 'file');
 
@@ -93,14 +93,14 @@ function bodyHTML(it) {
       const maps = mapRows().filter(r => low(r[0]) === low(it.ref) && !String(r[1]).trim());
       return maps.length ? maps.map(m => mapItem(m)).join('') : gone;
     }
-    case 'lore': {
-      const r = loreRow(a, b);
+    case 'world': {
+      const r = worldRow(a, b);
       if (!r) return gone;
-      const img = client.tab('Lore').imageOf(r[0], r[1]);
-      return `<div class="note">${escTxt(a)}</div>${String(r[2]).trim() ? `<div class="rich">${md(r[2])}</div>` : ''}${img ? pictureHTML('Lore', img, b, 'rimg') : ''}`;
+      const img = client.tab('World').imageOf(r[0], r[1]);
+      return `<div class="note">${escTxt(a)}</div>${String(r[2]).trim() ? `<div class="rich">${md(r[2])}</div>` : ''}${img ? pictureHTML('World', img, b, 'rimg') : ''}`;
     }
     case 'picture': {
-      if (low(a) === 'lore') { const r = loreRow(b, c); const img = r && client.tab('Lore').imageOf(r[0], r[1]); return img ? pictureHTML('Lore', img, c, 'rimg big') : gone; }
+      if (low(a) === 'world') { const r = worldRow(b, c); const img = r && client.tab('World').imageOf(r[0], r[1]); return img ? pictureHTML('World', img, c, 'rimg big') : gone; }
       const row = c ? levelOf(b, c) : placeOf(b) || mapRows().find(r => low(r[0]) === low(b) && !String(r[1]).trim());
       return row && row[3] ? pictureHTML('Map', row[3], c || b, 'rimg big') : gone;
     }
@@ -364,7 +364,7 @@ main.addEventListener('load', e => { if (e.target.matches?.('img') && glitchy(e.
 const busy = () => !!drag || typingIn(main) || !!document.getElementById('overlay');
 const later = whenIdle(main, busy);
 store.on(() => later(render));
-for (const t of [NPCS_TAB, 'Map', 'Lore', 'Ship', ROLLS_TAB]) client.tab(t).on(() => later(render));
+for (const t of [NPCS_TAB, 'Map', 'World', 'Ship', ROLLS_TAB]) client.tab(t).on(() => later(render));
 for (const t of RULE_TABS) client.tab(t).on(() => { R = gameRules(client); later(render); });
 const characters = () => client.list.filter(t => t.kind === 'character').map(t => t.name);
 client.on(e => {
@@ -444,7 +444,7 @@ function mkdir() {
 
 // Deleting a share: from its folder only, or everywhere it went when it was shared.
 function del(it) {
-  const everywhere = it.kind === 'share' && ['lore', 'npc', 'place', 'level'].includes(it.type);
+  const everywhere = it.kind === 'share' && ['world', 'npc', 'place', 'level'].includes(it.type);
   const drop = rows => withoutWindow(rows, it.id).filter(r => !(low(r[0]) === it.kind && r[1] === it.id));
   const finish = () => { if (sel === it.id) sel = ''; closeModal(); render(); toast(`Deleted ${titleOf(it)}`); };
   if (!everywhere) {
@@ -453,7 +453,7 @@ function del(it) {
     o.querySelector('[data-here]').addEventListener('click', () => { store.change(store.rows, drop(store.rows)); finish(); });
     return;
   }
-  const where = { lore: 'the Lore page', npc: 'the NPCs page', place: 'the crew’s map', level: 'the crew’s map' }[it.type];
+  const where = { world: 'the World page', npc: 'the World page', place: 'the crew’s map', level: 'the crew’s map' }[it.type];
   const o = modal(`<div class="prow"><h2>Delete ${escTxt(titleOf(it))}?</h2><span class="grow"></span><button class="mini" data-close aria-label="Close">×</button></div>
     <div class="note">Take it out of this folder only, or off ${where} too?</div>
     <div class="prow"><span class="grow"></span><button class="pbtn" data-close>Cancel</button><button class="pbtn" data-here>This folder only</button><button class="pbtn primary del" data-all>Everywhere</button></div>`, { label: 'Delete' });
@@ -461,7 +461,7 @@ function del(it) {
   o.querySelector('[data-all]').addEventListener('click', async () => {
     const [a, b] = refParts(it.ref);
     try {
-      if (it.type === 'lore') { const L = client.tab('Lore'); L.change(L.rows, L.rows.filter(r => rowKey(r[0], r[1]) !== rowKey(a, b))); }
+      if (it.type === 'world') { const L = client.tab('World'); L.change(L.rows, L.rows.filter(r => rowKey(r[0], r[1]) !== rowKey(a, b))); }
       if (it.type === 'npc') { const N = client.tab(NPCS_TAB); N.change(N.rows, N.rows.filter(r => low(r[1]) !== low(it.ref))); }
       if (it.type === 'place') await client.request({ op: 'show', location: it.ref, on: false });
       if (it.type === 'level') await client.request({ op: 'show', location: a, level: b, on: false });
@@ -543,7 +543,7 @@ main.addEventListener('dblclick', e => {
 
 /* ---------- start ---------- */
 render();
-client.watch(SESSION_TAB, NPCS_TAB, 'Map', 'Lore', 'Ship', ...characters());
+client.watch(SESSION_TAB, NPCS_TAB, 'Map', 'World', 'Ship', ...characters());
 characters().forEach(n => client.tab(n).on(() => later(render)));
 client.read([...RULE_TABS, ...client.watched]).catch(() => render());
 client.startPolling();

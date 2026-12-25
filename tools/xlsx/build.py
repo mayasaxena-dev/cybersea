@@ -12,13 +12,13 @@ privately, never committed (.gitignore blocks *.xlsx).
 rules.json: [{kind, group, name, text, meta, vis}, ...] (from tools/extract)
 --tab Name=rows.json: a tab's rows as [[Kind, Name, Value, Notes], ...]
 --house house.json: extra Rules rows (same shape as rules.json), e.g. house rules
---theme theme.json: a setting laid over the book, {rules, lore, gm}:
+--theme theme.json: a setting laid over the book, {rules, world, gm}:
   rules: Rules rows, optionally with override_name, override_text, override_meta. One with the
     same Kind + Group + Name as a book row fills in that row's Override columns from those (or
     from its own text and meta); the book's columns stay as they are. One with only overrides
     (no text) that matches no book row goes in the _Overrides tab, to copy across by hand. Any
     other is a new row.
-  lore, gm: rows for the Lore and GM tabs, as [[Kind, Name, Value, Notes], ...].
+  world, gm: rows for the World and GM tabs, as [[Kind, Name, Value, Notes], ...].
   map: rows for the Map tab, as [[Region, Location, Level, Image, Text, GM notes, Shown], ...]
     (Image: blank, or the name of a picture in the Images tab).
 The workbook also gets an empty Images tab (Name | Image): pictures are placed in its cells in
@@ -41,7 +41,7 @@ OVERRIDES = ['override_name', 'override_text', 'override_meta']
 CHARACTER_KINDS = 'info,stat,track,bond,sheet,notes,jot,kit,item,cargo,crew,move,special,advance,log,state,signin'
 # The workbook's schema, which Cybersea > Import an xlsx… reads to bring an older workbook up
 # to date (MIGRATIONS in apps-script/Import.gs; tests/import-merge.test.mjs checks they agree).
-SCHEMA = 1
+SCHEMA = 2
 BOLD = Font(bold=True)
 HEAD_FILL = PatternFill('solid', fgColor='E8EEF3')
 
@@ -56,8 +56,8 @@ README = [
     '    What a row does is in its Meta: roll=, session=, gain=, spend=, action= (see SETUP.md, "The game’s mechanics").',
     '  System: the game’s mechanics (Kind | Group | Name | Text | Meta): stat, track, section and choice rows. The site has no',
     '    stat names or numbers of its own. Cybersea > Import an xlsx… protects Rules and System and adds checks.',
-    '  GM: the GM’s NPCs (npc), NPC harm (track), notes, secrets and clocks. Only shown with the GM passphrase.',
-    '  Lore: shared lore. Kind = category, Name = title, Value = text, Notes = who added it, Image = a picture for the entry',
+    '  GM: the GM’s NPCs (npc), NPC harm (track), each NPC’s faction (faction: Value = the World entry it goes under), notes, secrets and clocks. Only shown with the GM passphrase.',
+    '  World: the setting, shared with the crew. Kind = category, Name = title, Value = text, Notes = who added it, Image = a picture for the entry',
     '    (placed in the cell, =IMAGE("https://…"), or the name of a picture in the Images tab).',
     '  Ship: the crew’s ship (the site offers to set it up if this tab is missing). Its crew members are crew rows:',
     '    crew | Name | harm pips | "Type: …", "Serves: <character tab>", "Tags: …" lines, a blank line, then notes.',
@@ -66,7 +66,7 @@ README = [
     '    Image: a picture placed in the cell (Insert > Image > Insert image in cell), =IMAGE("https://…"), or the name of a picture',
     '    in the Images tab. GM notes: GM only. The GM can also add and edit places and their pictures on the Map page.',
     '    Shown: "on" puts a place on the crew’s map (the GM’s button on the Map page sets it). Every place starts hidden.',
-    '  Images: every picture once (Name | Image). Type a Name into a Map or Lore Image cell to show it there.',
+    '  Images: every picture once (Name | Image). Type a Name into a Map or World Image cell to show it there.',
     '    Import an xlsx… never replaces or removes this tab, so pictures put here stay.',
     '  _Import: what the last Import an xlsx… brought in, so the next one keeps changes made here. Leave it alone.',
     '  Every other tab is a character sheet. Tabs starting with _ are ignored.',
@@ -138,7 +138,7 @@ def overlay(recs, theme_rules):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--rules', help='the book’s rows; leave out for a theme-only workbook')
-    ap.add_argument('--theme', help='a setting over the book: {rules, lore, gm}')
+    ap.add_argument('--theme', help='a setting over the book: {rules, world, gm}')
     ap.add_argument('--house', help='extra Rules rows, e.g. house rules')
     ap.add_argument('--tab', action='append', default=[], help='Name=rows.json (a character tab)')
     ap.add_argument('--out', required=True)
@@ -164,7 +164,7 @@ def main():
 
     text_sheet(wb.create_sheet('Rules'), RULES_HEADER, rules_rows, [12, 16, 26, 90, 28, 6, 26, 90, 28])
     text_sheet(wb.create_sheet('GM'), HEADER, theme.get('gm', []), [10, 26, 60, 60])
-    text_sheet(wb.create_sheet('Lore'), HEADER + ['Image'], theme.get('lore', []), [14, 26, 70, 16, 40], free=('Image',))
+    text_sheet(wb.create_sheet('World'), HEADER + ['Image'], theme.get('world', theme.get('lore', [])), [14, 26, 70, 16, 40], free=('Image',))
     maps = wb.create_sheet('Map')
     text_sheet(maps, MAP_HEADER, theme.get('map', []), [18, 26, 12, 40, 60, 40, 8], free=('Image',))
     shown = DataValidation(type='list', formula1='"on"', allow_blank=True, showErrorMessage=True,

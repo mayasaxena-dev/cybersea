@@ -20,7 +20,7 @@ import { hold } from './hold.js';
 
 // The Code.gs version this site needs (its ping and reads answer {v}). An older deployment is
 // turned away with a note to redeploy: there's nothing to stay compatible with.
-export const API_VERSION = 12;
+export const API_VERSION = 13;
 
 // The most versions a pending change carries for what earlier unconfirmed changes may have left.
 const MAX_ALTS = 20;
@@ -377,7 +377,7 @@ export class GameClient extends Emitter {
   }
 
   // Honor system, kept by the site rather than the sheet: the GM edits everything; crew edit once
-  // signed in as a character: that character's sheet, and the shared Ship and Lore tabs. (The Map
+  // signed in as a character: that character's sheet, and the shared Ship and World tabs. (The Map
   // tab, like the GM tab, is the GM's alone; the sheet holds to that too.)
   canEdit(tab) {
     if (this.role === 'gm') return true;
@@ -385,7 +385,7 @@ export class GameClient extends Emitter {
     if (this.role !== 'crew' || this.locked || !me) return false;
     const t = String(tab).trim().toLowerCase();
     // Session and NPCs: their own notes (and, on Session, that they ran a prompt); Code.gs holds to that.
-    return t === 'ship' || t === 'lore' || t === 'session' || t === 'npcs' || t === me.toLowerCase();
+    return t === 'ship' || t === 'world' || t === 'session' || t === 'npcs' || t === me.toLowerCase();
   }
 
   setKey(key) {

@@ -123,7 +123,7 @@ test('a player deletes their own rolls (with a second click), not anyone else’
   await until(async () => (await p.$$('.rfeed .rroll')).length === 2);
 
   const gm = await h.page();
-  await gm.goto(`${h.srv.site}/lore.html#join=${invite(api.url, KEYS.GM_KEY)}`);
+  await gm.goto(`${h.srv.site}/world.html#join=${invite(api.url, KEYS.GM_KEY)}`);
   await gm.waitForSelector('.rl');
   await gm.click('.rl');
   await until(async () => (await gm.$$('.rfeed [data-rdel]')).length === 2);
@@ -134,7 +134,7 @@ test('a player deletes their own rolls (with a second click), not anyone else’
 
 test('pages without a sheet have no form for real dice', async () => {
   const p = await h.page();
-  await p.goto(`${h.srv.site}/lore.html#join=${invite(api.url)}`);
+  await p.goto(`${h.srv.site}/world.html#join=${invite(api.url)}`);
   await p.waitForSelector('.rl');
   await p.click('.rl');
   assert.equal(await p.$('.rfeed [data-rmanual]'), null);

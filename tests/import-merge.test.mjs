@@ -209,6 +209,7 @@ test('a change the site saves while the import fills in turns the import down, k
 
 /* ---------- schemas and migrations ---------- */
 
+// A made-up migration on top of the real ones (schema 2: Lore renamed World).
 const KIT = { about: 'Inventory tab renamed Kit', tab: n => (/^inventory$/i.test(n) ? 'Kit' : n), rows: t => t.rows.forEach(r => { if (/^inventory$/i.test(r[0])) r[0] = 'kit'; }) };
 const addMigration = ctx => vm.runInContext(`MIGRATIONS.push(${'{ about: ' + JSON.stringify(KIT.about) + ', tab: ' + KIT.tab + ', rows: ' + KIT.rows + ' }'})`, ctx);
 
@@ -218,14 +219,14 @@ test('a newer file’s migration brings the sheet’s tab, and what was remember
   type('Inventory', at('Inventory', 'inventory', 'Rope'), ['inventory', 'Rope', '3', '']); // edited here
   type('Inventory', 4, ['inventory', 'Hook', '1', '']); // added here
   addMigration(ctx);
-  assert.equal(vm.runInContext('schema_()', ctx), 2);
+  assert.equal(vm.runInContext('schema_()', ctx), 3);
 
   const file = [{ name: 'Kit', rows: [H, ['kit', 'Rope', '1', ''], ['kit', 'Lamp', '2', '']] }];
-  const listed = list(file, { extra: custom(2) });
+  const listed = list(file, { extra: custom(3) });
   assert.deepEqual(JSON.parse(JSON.stringify(listed.file)), [{ name: 'Kit', exists: true }]);
   assert.ok(!listed.sheetOnly.includes('Inventory'), 'the sheet’s Inventory tab is the file’s Kit tab');
 
-  const res = merge(file, {}, { extra: custom(2) });
+  const res = merge(file, {}, { extra: custom(3) });
   assert.equal(res.ok, true, res.error);
   const names = gas.ss.getSheets().map(s => s.getName());
   assert.ok(names.includes('Kit') && !names.includes('Inventory'), names.join());
@@ -243,9 +244,20 @@ test('an older file is brought up to date too; a file newer than the script is t
   assert.equal(ok.ok, true, ok.error);
   assert.deepEqual(rows('Kit'), [['kit', 'Rope', '1']]);
 
-  const newer = merge([nexa(['info', 'Name', 'Nexa', ''])], {}, { extra: custom(3) });
+  const newer = merge([nexa(['info', 'Name', 'Nexa', ''])], {}, { extra: custom(4) });
   assert.equal(newer.ok, false);
   assert.match(newer.error, /newer version/);
+});
+
+test('schema 2: an older workbook’s Lore tab comes in as World', () => {
+  const { ctx, gas, rows } = setup();
+  const old = [{ name: 'Lore', rows: [H, ['Factions', 'Harbor Guild', 'Runs the port.', '']] }];
+  const listed = ctx.listXlsxTabs('game.xlsx', makeXlsx(old, { extra: custom(1) }).toString('base64'));
+  assert.deepEqual(JSON.parse(JSON.stringify(listed.file)), [{ name: 'World', exists: false }]);
+  const res = ctx.replaceWithXlsx('game.xlsx', makeXlsx(old, { extra: custom(1) }).toString('base64'), { tabs: ['World'], remove: [], merge: true });
+  assert.equal(res.ok, true, res.error);
+  assert.ok(gas.ss.getSheetByName('World') && !gas.ss.getSheetByName('Lore'));
+  assert.deepEqual(rows('World'), [['Factions', 'Harbor Guild', 'Runs the port.']]);
 });
 
 test('tools/xlsx/build.py writes the schema the script is at', async () => {

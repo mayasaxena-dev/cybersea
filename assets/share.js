@@ -1,13 +1,13 @@
-// Sharing with the crew: the GM's Share buttons (on the GM page, the Map, Lore, Rules, Crew and
+// Sharing with the crew: the GM's Share buttons (on the GM page, the Map, World, Rules, Crew and
 // Ship pages) file something into a folder of the Session tab's desktop (session-model.js), and
 // do what sharing it means: a place goes on the crew's map, an NPC's ticked parts are copied to
-// the NPCs tab, a secret or note is copied to the Lore page.
+// the NPCs tab (the crew see them on the World page), a secret or note is copied to the World page.
 import { esc, escTxt, modal, closeModal, toast } from './core.js';
 import { ls, gkey } from './games.js';
 import { logId, rowKey } from './codec.js';
 import { SESSION_TAB, NPCS_TAB, parseSession, shareRow, cleanPath, mergeNpc, joinRef } from './session-model.js';
 
-// The Lore category a revealed secret or note goes under.
+// The World category a revealed secret or note goes under.
 export const REVEALED = 'Revealed';
 
 const hasTab = (client, name) => client.list.some(t => t.name.trim().toLowerCase() === name.toLowerCase());
@@ -47,8 +47,9 @@ const lastKey = client => gkey(client.game, 'share:folder');
 
 /*
  * spec: {type, ref, title, body?} as the Session tab keeps it (SHARE_TYPES in session-model.js),
- * plus for type 'npc' {npc: {tags, harm, notes}} to pick from, and for 'secret' (a secret or note
- * from the GM page) {body}: it's copied to the Lore page and shared from there.
+ * plus for type 'npc' {npc: {tags, harm, notes, faction}} to pick from (faction: the World entry it
+ * goes under; shared, the crew see the NPC there too), and for 'secret' (a secret or note
+ * from the GM page) {body}: it's copied to the World page and shared from there.
  */
 export function openShare(client, spec) {
   const S = parseSession(client.tab(SESSION_TAB).rows);
@@ -58,8 +59,8 @@ export function openShare(client, spec) {
   const part = (k, label, v) => `<label class="eff${v ? '' : ' off'}"><input type="checkbox" data-part="${k}"${v ? ' checked' : ' disabled'}>${escTxt(label)}${v ? `<span class="cnt">${escTxt(String(v).slice(0, 60))}</span>` : ''}</label>`;
   const o = modal(`
     <div class="prow"><h2>Share ${escTxt(spec.title || spec.ref || spec.type)}</h2><span class="grow"></span><button class="mini" data-close aria-label="Close">×</button></div>
-    <div class="note">It goes in the folder you pick, on everyone’s Session page.${spec.type === 'place' || spec.type === 'level' ? ' It goes on the crew’s map too.' : spec.type === 'secret' ? ' It goes on the Lore page too.' : ''}</div>
-    ${npc ? `<div class="mhd lbl">Parts to share</div><div class="opts">${part('tags', 'Tags', npc.tags)}${part('harm', 'Harm', npc.harm)}${part('notes', 'Notes', npc.notes)}</div>
+    <div class="note">It goes in the folder you pick, on everyone’s Session page.${spec.type === 'place' || spec.type === 'level' ? ' It goes on the crew’s map too.' : spec.type === 'secret' ? ' It goes on the World page too.' : ''}</div>
+    ${npc ? `<div class="mhd lbl">Parts to share</div><div class="opts">${part('tags', 'Tags', npc.tags)}${part('harm', 'Harm', npc.harm)}${part('notes', 'Notes', npc.notes)}${part('faction', 'Faction', npc.faction)}</div>
       <div class="note">Parts you leave out stay as the crew last saw them.</div>` : ''}
     <label class="field"><span class="lbl">Folder</span>
       <select class="in" data-folder>${folders.map(f => `<option value="${esc(f)}"${f === def ? ' selected' : ''}>${escTxt(f)}</option>`).join('')}<option value=""${folders.includes(def) ? '' : ' selected'}>New folder…</option></select></label>
@@ -95,8 +96,8 @@ export async function share(client, spec, folder, parts = {}) {
   if (type === 'level') { const [loc, level] = ref.split(' / '); await client.request({ op: 'show', location: loc, level, on: true }); }
   if (type === 'npc') await writeRows(client, NPCS_TAB, rows => mergeNpc(rows, ref, parts));
   if (type === 'secret') {
-    await writeRows(client, 'Lore', rows => [...rows.filter(r => rowKey(r[0], r[1]) !== rowKey(REVEALED, spec.title)), [REVEALED, spec.title, body, 'GM']]);
-    type = 'lore';
+    await writeRows(client, 'World', rows => [...rows.filter(r => rowKey(r[0], r[1]) !== rowKey(REVEALED, spec.title)), [REVEALED, spec.title, body, 'GM']]);
+    type = 'world';
     ref = joinRef(REVEALED, spec.title);
     body = '';
   }

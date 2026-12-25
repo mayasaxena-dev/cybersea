@@ -26,7 +26,7 @@ function setup(opts = {}) {
         ['track', 'Harm', '●○○✕✕✕', ''],
         ['custom', 'Hand-added', '=1+1', 'a formula someone typed'],
       ],
-      Lore: [H, ['place', 'Hacker’s Haven', 'A port.', '']],
+      World: [H, ['place', 'Hacker’s Haven', 'A port.', '']],
       GM: [H, ['secret', 'Twist', 'The demon lies.', '']],
       Ship: [H],
       README: [['Read me']],
@@ -64,9 +64,9 @@ function byHand(gas, api, tab, rowNum, cells, { trigger = true } = {}) {
 
 test('ping works without a passphrase, GET otherwise refuses', () => {
   const { api } = setup();
-  assert.deepEqual(api.doGet({ parameter: { op: 'ping' } }), { ok: true, v: 12 });
+  assert.deepEqual(api.doGet({ parameter: { op: 'ping' } }), { ok: true, v: 13 });
   assert.equal(api.doGet({ parameter: {} }).ok, false);
-  assert.deepEqual(api.call({ op: 'ping' }), { ok: true, v: 12 });
+  assert.deepEqual(api.call({ op: 'ping' }), { ok: true, v: 13 });
 });
 
 test('explains missing passphrases', () => {
@@ -126,7 +126,7 @@ test('crew reads everything except the GM tab and GM-only rules', () => {
   assert.equal(r.ok, true);
   assert.equal(r.role, 'crew');
   assert.equal(r.game, 'Cybersea');
-  assert.deepEqual(r.list.map(t => `${t.name}:${t.kind}`).sort(), ['Lore:lore', 'Nexa:character', 'Rules:rules', 'Ship:ship']);
+  assert.deepEqual(r.list.map(t => `${t.name}:${t.kind}`).sort(), ['Nexa:character', 'Rules:rules', 'Ship:ship', 'World:world']);
   assert.equal(r.tabs.GM, undefined);
   assert.deepEqual(r.tabs.Rules.rows.map(x => x[2]), ['POKE']);
   assert.deepEqual(r.tabs.Nexa.rows[1], ['stat', 'Spitfire', '2', '']); // typed by hand into an unformatted cell
@@ -161,16 +161,16 @@ test('GM reads everything', () => {
 
 test('digests skip unchanged tabs and notice direct sheet edits', () => {
   const { api, gas } = setup();
-  const first = crew(api, { op: 'read', tabs: ['Nexa', 'Lore'] });
-  assert.deepEqual(Object.keys(first.tabs).sort(), ['Lore', 'Nexa']);
-  const have = { Nexa: first.tabs.Nexa.d, Lore: first.tabs.Lore.d };
-  const second = crew(api, { op: 'read', tabs: ['Nexa', 'Lore'], have });
+  const first = crew(api, { op: 'read', tabs: ['Nexa', 'World'] });
+  assert.deepEqual(Object.keys(first.tabs).sort(), ['Nexa', 'World']);
+  const have = { Nexa: first.tabs.Nexa.d, World: first.tabs.World.d };
+  const second = crew(api, { op: 'read', tabs: ['Nexa', 'World'], have });
   assert.equal(second.tabs.Nexa.rows, undefined);
-  assert.equal(second.tabs.Lore.rows, undefined);
-  byHand(gas, api, 'Lore', 2, ['place', 'Hacker’s Haven', 'A busier port.', '']);
-  const third = crew(api, { op: 'read', tabs: ['Nexa', 'Lore'], have });
+  assert.equal(second.tabs.World.rows, undefined);
+  byHand(gas, api, 'World', 2, ['place', 'Hacker’s Haven', 'A busier port.', '']);
+  const third = crew(api, { op: 'read', tabs: ['Nexa', 'World'], have });
   assert.equal(third.tabs.Nexa.rows, undefined);
-  assert.equal(third.tabs.Lore.rows[0][2], 'A busier port.');
+  assert.equal(third.tabs.World.rows[0][2], 'A busier port.');
 });
 
 test('an unchanged tab is answered from its remembered digest, without reading it', () => {
@@ -267,7 +267,7 @@ test('patching is idempotent and returns a digest a read agrees with', () => {
 test('values that Sheets would mangle come back exactly as sent', () => {
   const { api } = setup();
   const tricky = ['=1+1', "'tis", '+2', '-1', '007', '1/2', 'TRUE', '- bullet\n  - nested', '●○✕·'];
-  const r = crew(api, { op: 'patch', tab: 'Lore', set: tricky.map((v, i) => ['note', 'n' + i, v, v]) });
+  const r = crew(api, { op: 'patch', tab: 'World', set: tricky.map((v, i) => ['note', 'n' + i, v, v]) });
   const got = r.rows.filter(x => x[0] === 'note');
   assert.deepEqual(got.map(x => x[2]), tricky);
   assert.deepEqual(got.map(x => x[3]), tricky);
@@ -285,7 +285,7 @@ test('permissions: crew cannot write GM or Rules; GM can write GM but not Rules'
 
 test('oversize cells are refused', () => {
   const { api } = setup();
-  const r = crew(api, { op: 'patch', tab: 'Lore', set: [['note', 'big', 'x'.repeat(50001), '']] });
+  const r = crew(api, { op: 'patch', tab: 'World', set: [['note', 'big', 'x'.repeat(50001), '']] });
   assert.equal(r.ok, false);
   assert.match(r.error, /too long/);
 });
@@ -457,20 +457,20 @@ test('a row taken away stays away: a stale change doesn’t bring it back', () =
   assert.deepEqual(crew(api, { op: 'patch', tab: 'Nexa', set: [['signin', 'Signed in', 'yes', '', on([b.ver('signin', 'Signed in')], b.at)]] }).skipped, []);
 
   // the same when the row is deleted from the site, or typed over in Sheets
-  const lore = look(api, 'Lore');
+  const lore = look(api, 'World');
   const rumor = ['rumor', 'The Bell', 'rings', '', on([''], lore.at)];
-  crew(api, { op: 'patch', tab: 'Lore', set: [rumor] });
+  crew(api, { op: 'patch', tab: 'World', set: [rumor] });
   tick(1000);
-  const c = look(api, 'Lore');
-  crew(api, { op: 'patch', tab: 'Lore', del: [['rumor', 'The Bell', on([c.ver('rumor', 'The Bell')], c.at)]] });
+  const c = look(api, 'World');
+  crew(api, { op: 'patch', tab: 'World', del: [['rumor', 'The Bell', on([c.ver('rumor', 'The Bell')], c.at)]] });
   tick(1000);
-  assert.deepEqual(crew(api, { op: 'patch', tab: 'Lore', set: [rumor] }).skipped, [['rumor', 'The Bell']]);
+  assert.deepEqual(crew(api, { op: 'patch', tab: 'World', set: [rumor] }).skipped, [['rumor', 'The Bell']]);
   const place = ['place', 'The Reef', 'sharp', '', on([''], c.at)];
-  crew(api, { op: 'patch', tab: 'Lore', set: [place] });
+  crew(api, { op: 'patch', tab: 'World', set: [place] });
   tick(1000);
-  byHand(gas, api, 'Lore', 3, ['place', 'The Shoal', 'sharp', '']);
+  byHand(gas, api, 'World', 3, ['place', 'The Shoal', 'sharp', '']);
   tick(1000);
-  assert.deepEqual(crew(api, { op: 'patch', tab: 'Lore', set: [place] }).skipped, [['place', 'The Reef']]);
+  assert.deepEqual(crew(api, { op: 'patch', tab: 'World', set: [place] }).skipped, [['place', 'The Reef']]);
 });
 
 test('renames are checked against the old name, and a skipped one keeps its new name off the sheet', () => {
@@ -497,16 +497,16 @@ test('renames are checked against the old name, and a skipped one keeps its new 
 
 test('renames of rows the sheet never had, and the old name used again', () => {
   const { api } = setup();
-  const a = look(api, 'Lore');
+  const a = look(api, 'World');
   // added and renamed before reaching the sheet: only the new name arrives
-  const r = crew(api, { op: 'patch', tab: 'Lore', ren: [['note', 'New note', 'Tides', on([''], a.at)]], set: [['note', 'Tides', 'high', '', on([''], a.at)]] });
+  const r = crew(api, { op: 'patch', tab: 'World', ren: [['note', 'New note', 'Tides', on([''], a.at)]], set: [['note', 'Tides', 'high', '', on([''], a.at)]] });
   assert.deepEqual(r.skipped, []);
   assert.deepEqual(r.rows.map(x => x[1]), ['Hacker’s Haven', 'Tides']);
   // renamed, then a new row under the old name in the same patch (it's based on the rename)
-  const b = look(api, 'Lore');
+  const b = look(api, 'World');
   const ren = on([b.ver('note', 'Tides')], b.at);
   const both = crew(api, {
-    op: 'patch', tab: 'Lore',
+    op: 'patch', tab: 'World',
     ren: [['note', 'Tides', 'Currents', ren]],
     set: [['note', 'Currents', 'high', '', on([''], b.at)], ['note', 'Tides', 'low', '', on([b.ver('note', 'Tides'), ren.stamp], b.at)]],
   });
@@ -537,9 +537,9 @@ test('create stamps the new tab’s rows; reads and patches say when they read t
 test('removed rows are remembered within a property’s size', () => {
   const { api, gas } = setup();
   const notes = Array.from({ length: 200 }, (_, i) => ['note', `A fairly long note title, number ${i}`, 'x', '']);
-  crew(api, { op: 'patch', tab: 'Lore', set: notes });
-  crew(api, { op: 'patch', tab: 'Lore', del: notes.map(n => [n[0], n[1], on(null, 0)]) });
-  const gone = gas.docProps['gone:lore'];
+  crew(api, { op: 'patch', tab: 'World', set: notes });
+  crew(api, { op: 'patch', tab: 'World', del: notes.map(n => [n[0], n[1], on(null, 0)]) });
+  const gone = gas.docProps['gone:world'];
   assert.equal(Object.keys(JSON.parse(gone)).length, 150);
   assert.ok(gone.length < 9000, `${gone.length} characters`); // Apps Script allows 9 kB per property
 });
@@ -661,12 +661,12 @@ test('image: sends a picture placed in a Map cell, only to someone who can see i
   assert.equal(api.call({ op: 'image', row: 2, key: 'wrong' }).code, 'auth');
 });
 
-test('Lore: an Image column after Notes; pictures go beside the rows, which stay Kind|Name|Value|Notes', () => {
+test('World: an Image column after Notes; pictures go beside the rows, which stay Kind|Name|Value|Notes', () => {
   const pic = { type: 'image/png', bytes: Buffer.from([1, 2, 3, 200]) };
   const gas = createGas({
     props: KEYS,
     tabs: {
-      Lore: [['Kind', 'Name', 'Value', 'Notes', 'Image'],
+      World: [['Kind', 'Name', 'Value', 'Notes', 'Image'],
         ['Cybersea', 'Welcome', 'Hello.', '', { image: pic }],
         ['Cybersea', 'Timeline', '- 2000', '', '=IMAGE("https://example.com/t.png")'],
         ['place', 'Harbor', 'Rainy.', 'Sam', ''],
@@ -674,22 +674,22 @@ test('Lore: an Image column after Notes; pictures go beside the rows, which stay
     },
   });
   const api = loadCodeGs(gas);
-  const t = crew(api, { op: 'read', tabs: ['Lore'] }).tabs.Lore;
+  const t = crew(api, { op: 'read', tabs: ['World'] }).tabs.World;
   assert.deepEqual(t.rows.map(r => r.length), [4, 4, 4]);
   assert.deepEqual(t.imgs, ['row:2', 'https://example.com/t.png', '']);
-  const r = crew(api, { op: 'image', tab: 'Lore', row: 2 });
+  const r = crew(api, { op: 'image', tab: 'World', row: 2 });
   assert.deepEqual(Buffer.from(r.data, 'base64'), pic.bytes);
-  assert.equal(crew(api, { op: 'image', tab: 'Lore', row: 3 }).code, 'missing', 'a formula is fetched by the browser itself');
+  assert.equal(crew(api, { op: 'image', tab: 'World', row: 3 }).code, 'missing', 'a formula is fetched by the browser itself');
   // A crew edit keeps the picture with its row.
-  const p = crew(api, { op: 'patch', tab: 'Lore', set: [['Cybersea', 'Welcome', 'Hello again.', '']] });
+  const p = crew(api, { op: 'patch', tab: 'World', set: [['Cybersea', 'Welcome', 'Hello again.', '']] });
   assert.equal(p.ok, true);
   assert.deepEqual(p.imgs, ['row:2', 'https://example.com/t.png', '']);
-  assert.equal(crew(api, { op: 'image', tab: 'Lore', row: 2 }).ok, true);
+  assert.equal(crew(api, { op: 'image', tab: 'World', row: 2 }).ok, true);
 });
 
-test('Lore without an Image column sends no imgs', () => {
+test('World without an Image column sends no imgs', () => {
   const { api } = setup();
-  assert.equal(crew(api, { op: 'read', tabs: ['Lore'] }).tabs.Lore.imgs, undefined);
+  assert.equal(crew(api, { op: 'read', tabs: ['World'] }).tabs.World.imgs, undefined);
 });
 
 test('setUpChecks guards the rules and the sheets against accidental edits, once', () => {
@@ -697,7 +697,7 @@ test('setUpChecks guards the rules and the sheets against accidental edits, once
   crew(api, { op: 'patch', tab: 'Nexa', set: [['stat', 'Blood', '+1', '']] }); // gives Nexa its Version column
   gas.ss.insertSheet('System').getRange(1, 1, 1, 5).setValues([['Kind', 'Group', 'Name', 'Text', 'Meta']]);
   const done = api.run('setUpChecks');
-  assert.deepEqual([...done].sort(), ['GM', 'Lore', 'Nexa', 'README', 'Rules', 'Ship', 'System'].sort());
+  assert.deepEqual([...done].sort(), ['GM', 'World', 'Nexa', 'README', 'Rules', 'Ship', 'System'].sort());
   const sys = gas.ss.getSheetByName('System');
   assert.equal(sys.getProtections('SHEET').length, 1);
   assert.deepEqual([...sys.validations.find(v => v.col === 1).rule.list], ['stat', 'track', 'section', 'choice']);
@@ -784,7 +784,7 @@ test('feedback: a flood is held back for a minute', () => {
   assert.equal(crew(api, { op: 'feedback', text: 'later' }).ok, true);
 });
 
-// The Images tab: every picture once, named from Map and Lore Image cells.
+// The Images tab: every picture once, named from Map and World Image cells.
 function imagesGame() {
   const b = n => Buffer.from(Array.from({ length: n }, (_, i) => (i * 11) & 255));
   const pics = { haven: { type: 'image/png', bytes: b(40) }, lair: { type: 'image/jpeg', bytes: b(30) }, cat: { type: 'image/gif', bytes: b(9) } };
@@ -806,17 +806,17 @@ function imagesGame() {
         ['Vega', 'Lair', '', 'Lair', 'Hidden.', '', ''],
         ['Vega', 'Typo', '', 'No such picture', '', '', 'on'],
       ],
-      Lore: [['Kind', 'Name', 'Value', 'Notes', 'Image'], ['Cybersea', 'Cat', 'Meow.', '', 'Cat']],
+      World: [['Kind', 'Name', 'Value', 'Notes', 'Image'], ['Cybersea', 'Cat', 'Meow.', '', 'Cat']],
     },
   });
   return { gas, api: loadCodeGs(gas), pics };
 }
 
-test('Images tab: a name in a Map or Lore Image cell sends that picture; a picture placed in the cell still works', () => {
+test('Images tab: a name in a Map or World Image cell sends that picture; a picture placed in the cell still works', () => {
   const { api } = imagesGame();
   const gmRows = gm(api, { op: 'read', tabs: ['Map'] }).tabs.Map.rows;
   assert.deepEqual(gmRows.map(r => r[3]), ['images:2', 'https://example.com/o.png', 'row:4', 'images:3', '']);
-  assert.deepEqual(crew(api, { op: 'read', tabs: ['Lore'] }).tabs.Lore.imgs, ['images:5']);
+  assert.deepEqual(crew(api, { op: 'read', tabs: ['World'] }).tabs.World.imgs, ['images:5']);
   const r = gm(api, { op: 'read', tabs: '*' });
   assert.ok(!r.list.some(t => t.name === 'Images'), 'the site never reads the Images tab itself');
   assert.equal(gm(api, { op: 'patch', tab: 'Images', set: [['x', 'y', '', '']] }).code, 'forbidden');
@@ -827,7 +827,7 @@ test('image: an Images row reaches the crew only while something they can see na
   const r = crew(api, { op: 'image', tab: 'Images', row: 2 });
   assert.equal(r.ok, true, r.error);
   assert.deepEqual(Buffer.from(r.data, 'base64'), pics.haven.bytes);
-  assert.equal(crew(api, { op: 'image', tab: 'Images', row: 5 }).ok, true, 'named by a Lore row');
+  assert.equal(crew(api, { op: 'image', tab: 'Images', row: 5 }).ok, true, 'named by a World row');
   assert.equal(crew(api, { op: 'image', tab: 'Images', row: 3 }).code, 'missing', 'only a hidden place names Lair');
   assert.equal(gm(api, { op: 'image', tab: 'Images', row: 3 }).type, 'image/jpeg', 'the GM sees every picture');
   assert.equal(gm(api, { op: 'image', tab: 'Images', row: 4 }).code, 'missing', 'a formula is fetched by the browser itself');
@@ -835,7 +835,7 @@ test('image: an Images row reaches the crew only while something they can see na
 
 test('image: whether the crew may see an Images row is remembered until the Map changes', () => {
   const { api, gas } = imagesGame();
-  gm(api, { op: 'read', tabs: ['Map', 'Lore'] }); // the tabs have generations once read
+  gm(api, { op: 'read', tabs: ['Map', 'World'] }); // the tabs have generations once read
   const map = gas.ss.getSheetByName('Map');
   const real = map.getDataRange.bind(map);
   let reads = 0;
@@ -966,7 +966,7 @@ test('picture: a character uploads a picture; it goes to the Images tab and thei
   assert.deepEqual(crew(api, { op: 'read', tabs: ['Nexa'] }).tabs.Nexa.imgs.slice(0, 1), ['row:2']);
   assert.equal(crew(api, { op: 'image', tab: 'Nexa', row: 2 }).type, 'image/gif');
 
-  assert.equal(crew(api, { op: 'picture', tab: 'Lore', image: '' }).ok, false, 'only characters and the ship');
+  assert.equal(crew(api, { op: 'picture', tab: 'World', image: '' }).ok, false, 'only characters and the ship');
   assert.equal(crew(api, { op: 'picture', tab: 'Nope', image: '' }).code, 'missing');
   assert.equal(crew(api, { op: 'picture', tab: 'Nexa', image: { name: 'x', type: 'text/html', data: 'aGk=' } }).ok, false);
 });
@@ -1009,20 +1009,20 @@ test('place: makes the Map and Images tabs when the sheet has neither', () => {
   assert.equal(crew(api, { op: 'image', tab: 'Images', row: 2 }).ok, true, 'a region map always shows');
 });
 
-test('one read looks up the Images tab once, for the Map and Lore tabs both', () => {
+test('one read looks up the Images tab once, for the Map and World tabs both', () => {
   const { api, gas } = setup();
   gas.ss.insertSheet('Images').getRange(1, 1, 2, 2).setValues([['Name', 'Image'], ['Port', '=IMAGE("https://example.com/p.png")']]);
   const map = gas.ss.insertSheet('Map');
   map.getRange(1, 1, 2, 7).setValues([['Region', 'Location', 'Level', 'Image', 'Text', 'GM notes', 'Shown'], ['Sea', '', '', 'Port', '', '', '']]);
-  const lore = gas.ss.getSheetByName('Lore');
+  const lore = gas.ss.getSheetByName('World');
   lore.getRange(1, 5, 2, 1).setValues([['Image'], ['Port']]);
   const images = gas.ss.getSheetByName('Images');
   const real = images.getRange.bind(images);
   let reads = 0;
   images.getRange = (...a) => { reads++; return real(...a); };
-  const r = gm(api, { op: 'read', tabs: ['Map', 'Lore'] });
+  const r = gm(api, { op: 'read', tabs: ['Map', 'World'] });
   assert.equal(r.tabs.Map.rows[0][3], 'https://example.com/p.png');
-  assert.equal(r.tabs.Lore.imgs[0], 'https://example.com/p.png');
+  assert.equal(r.tabs.World.imgs[0], 'https://example.com/p.png');
   const once = reads;
   reads = 0;
   api.ctx.namedImages_();

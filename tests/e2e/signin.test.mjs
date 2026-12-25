@@ -30,7 +30,7 @@ test('signing out of GM takes effect at once, and leaves the GM page', async () 
 
 test('signing in shows at once; the GM passphrase shows Checking… until the sheet answers', async () => {
   const p = await h.page();
-  await p.goto(`${h.srv.site}/lore.html#join=${invite(api.url)}`);
+  await p.goto(`${h.srv.site}/world.html#join=${invite(api.url)}`);
   await p.waitForSelector('.gnav .who.who-anyone', { timeout: 15000 });
   await p.click('.gnav .who');
   await p.waitForSelector('[role="dialog"] [data-me="Testa"]');

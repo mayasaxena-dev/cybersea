@@ -64,7 +64,7 @@ Players click their character to sign in, either on the Crew page or from the bu
 right (it shows **Sign in**, the character's name, or **GM**). Clicking the character again signs
 out. Everyone sees who's signed in, and it stays that way until someone signs out.
 
-Signing in is what lets you edit: your own character's sheet, plus the shared Ship and Lore
+Signing in is what lets you edit: your own character's sheet, plus the shared Ship and World
 pages. Until then (and on other characters' sheets) pages are read-only. The GM can edit
 everything. It's the honor system: the site keeps to these rules, but the sheet itself doesn't
 check, and anyone can still read any sheet.
@@ -176,15 +176,15 @@ session is running.
   Session Ends or Chapter's End on their sheet: it asks for any choices, one tap runs it, and
   **Undo** puts the sheet back. The GM's tab ticks off who has run it.
 - **Folders.** Each session is a folder; the GM can make others ("Vega Station/NPCs"). The
-  **Share** buttons on the GM page (NPCs, secrets, notes, clocks), the Map (region maps), Lore, Rules, each crew card, and the ⋯ menu on a character's sheet or
+  **Share** buttons on the GM page (secrets, notes, clocks), the World page (entries, NPCs), the Map (region maps), Rules, each crew card, and the ⋯ menu on a character's sheet or
   the ship (next to the Notion embed link) file something into a folder.
   A place needs no Share: marking it Shown or Static on the Map is what shares it. A secret or note goes on
-  the Lore page under Revealed; lore shared during a session is marked new until it ends; a
-  clock follows the GM's; an NPC's ticked parts (tags, harm, notes) go on the **NPCs** page,
+  the World page under Revealed; a World entry shared during a session is marked new until it ends; a
+  clock follows the GM's; an NPC's ticked parts (tags, harm, notes, faction) go on the crew's **World** page,
   where the crew keep their own notes on them. The GM types **Scene cards** on the Session page.
 - **Windows.** The GM opens a share for everyone, moves, resizes and closes it; every Session
   page shows the same windows. Players can add notes to a folder and edit or delete their own; a
-  note goes on the desktop only if the GM opens it. Deleting a lore or NPC share
+  note goes on the desktop only if the GM opens it. Deleting a World or NPC share
   asks whether to take it out of the folder only or everywhere.
 - **Files and Map icons.** The desktop's **Files** and **Map** icons open those apps in windows
   of each viewer's own, which they can move, resize and close; nobody else's desktop follows.
@@ -194,7 +194,7 @@ session is running.
 - **Rolls.** The session's rolls sit beside the desktop; when it ends, its folder keeps them.
 
 It all lives in the **Session** and **NPCs** tabs, which the GM's first share makes (script
-version 12). The crew can write only their notes and prompt ticks there.
+version 13). The crew can write only their notes and prompt ticks there.
 
 ## Theming the rules (Cybersea over Rapscallion)
 
@@ -272,8 +272,8 @@ on each one, **+ Place**, **+ Region map**, and **+ Level** on a place. A pictur
 Images tab or uploaded there from the computer (big ones are scaled down). Renaming a place
 renames its levels too, and deleting it deletes them. A place added this way starts hidden.
 
-The **Lore** tab can have an **Image** column too, after Notes: a picture for each entry, added
-the same way. Players edit lore on the site, but pictures are added in the spreadsheet.
+The **World** tab can have an **Image** column too, after Notes: a picture for each entry, added
+the same way. Players edit World entries on the site, but pictures are added in the spreadsheet.
 
 ### The Images tab
 
@@ -285,12 +285,12 @@ An **Images** tab keeps every picture once, so you never upload one twice:
 | Vega Server | *(picture)* |
 
 Put each picture in its **Image** cell (**Insert → Image → Insert image in cell**, or
-`=IMAGE("https://…")`), then type its **Name** into any Map or Lore Image cell to show it there.
+`=IMAGE("https://…")`), then type its **Name** into any Map or World Image cell to show it there.
 Names ignore capitals and spaces at the ends; the first row with a name wins. Pictures the GM
 uploads on the Map page land here too.
 
 The site never reads the Images tab itself. The crew get a picture from it only while a place
-they can see, a region's map, or a Lore entry names it. **Import an xlsx…** never replaces
+they can see, a region's map, or a World entry names it. **Import an xlsx…** never replaces
 or removes the Images tab (an .xlsx can't carry its pictures); a file's Images tab is only brought
 in when this sheet doesn't have one yet.
 
@@ -341,7 +341,7 @@ workbook, and lists its tabs, all ticked, and this sheet's tabs the file doesn't
 - Untick it to replace each ticked tab whole, as the file has it. Everything on a replaced tab goes,
   including pictures placed in cells. **File → Version history** brings the old tabs back if you
   need them. Keep pictures in the **Images** tab, which is never touched, and name them from Map
-  and Lore.
+  and World.
 - README and tabs starting with `_` are always replaced whole: they have no Kind and Name.
 - Ticking one of this sheet's own tabs removes it. If you bring in every tab and remove the rest,
   the tabs end up in the file's order.
@@ -682,7 +682,7 @@ The staging copy drifts from the real game as the crew play. To catch it up:
 3. The Images tab is never replaced by an import, and an .xlsx can't carry pictures placed in
    cells. To bring the real pictures over, right-click the real sheet's **Images** tab →
    **Copy to → Existing spreadsheet**, pick the staging sheet, then in staging delete its old
-   **Images** tab and rename **Copy of Images** to **Images**. Pictures placed in Map or Lore
+   **Images** tab and rename **Copy of Images** to **Images**. Pictures placed in Map or World
    cells (instead of named from the Images tab) don't come through. Open the staging Map page
    to check the pictures show.
 

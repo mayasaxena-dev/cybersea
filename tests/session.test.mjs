@@ -1,15 +1,15 @@
 // The Session and NPCs tabs as the site reads and writes them (assets/session-model.js).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseSession, parseSpec, formatSpec, itemsIn, subfolders, sessionOf, owedPrompt, hasDone, isNewLore, shareRow, noteRow, windowRow, mergeNpc, parseNpcs, parseBox, clampBox, idTime } from '../assets/session-model.js';
+import { parseSession, parseSpec, formatSpec, itemsIn, subfolders, sessionOf, owedPrompt, hasDone, isNewWorld, shareRow, noteRow, windowRow, mergeNpc, parseNpcs, parseBox, clampBox, idTime } from '../assets/session-model.js';
 
 const id = (iso, tag = 'aaaa') => `${iso}~${tag}`;
 const rows = [
   ['folder', 'Vega Station/NPCs', '', ''],
   ['session', 'Session 1: Docks', '2026-11-01T18:00:00.000Z', '2026-11-01T22:00:00.000Z'],
   ['session', 'Session 2: Vega', '2026-11-08T18:00:00.000Z', ''],
-  shareRow(id('2026-11-01T19:00:00.000Z'), 'Session 1: Docks', { type: 'lore', ref: 'Rumor / The map' }),
-  shareRow(id('2026-11-08T19:00:00.000Z'), 'Session 2: Vega', { type: 'lore', ref: 'Rumor / The tide' }),
+  shareRow(id('2026-11-01T19:00:00.000Z'), 'Session 1: Docks', { type: 'world', ref: 'Rumor / The map' }),
+  shareRow(id('2026-11-08T19:00:00.000Z'), 'Session 2: Vega', { type: 'world', ref: 'Rumor / The tide' }),
   shareRow(id('2026-11-08T19:05:00.000Z'), 'Vega Station', { type: 'scene', ref: 'Three days later', body: 'Rain on the hull.\nSecond line.' }),
   noteRow(id('2026-11-08T19:10:00.000Z', 'bbbb'), 'Vega Station', 'Testa', 'Watch the door.'),
   windowRow(id('2026-11-08T19:05:00.000Z'), { x: 10, y: 5, w: 40, h: 50 }, 2),
@@ -55,9 +55,9 @@ test('prompts: who still owes the latest action the GM ran', () => {
 
 test('lore shared during the running session is new; lore from earlier sessions is not', () => {
   const s = parseSession(rows);
-  assert.equal(isNewLore(s, 'Rumor', 'The tide'), true);
-  assert.equal(isNewLore(s, 'rumor', 'the map'), false);
-  assert.equal(isNewLore(parseSession(rows.map(r => (r[1] === 'Session 2: Vega' ? [...r.slice(0, 3), '2026-11-08T23:00:00.000Z'] : r))), 'Rumor', 'The tide'), false, 'ended: nothing is new');
+  assert.equal(isNewWorld(s, 'Rumor', 'The tide'), true);
+  assert.equal(isNewWorld(s, 'rumor', 'the map'), false);
+  assert.equal(isNewWorld(parseSession(rows.map(r => (r[1] === 'Session 2: Vega' ? [...r.slice(0, 3), '2026-11-08T23:00:00.000Z'] : r))), 'Rumor', 'The tide'), false, 'ended: nothing is new');
 });
 
 test('sharing an NPC again adds the parts ticked and keeps the rest', () => {
@@ -65,6 +65,10 @@ test('sharing an NPC again adds the parts ticked and keeps the rest', () => {
   assert.deepEqual(npcs, [['npc', 'Captain Vex', 'loud', '']]);
   npcs = mergeNpc([...npcs, ['crew', 'Captain Vex', 'Owes us.', '']], 'captain vex', { harm: '●○○', notes: 'Runs the docks.' });
   assert.deepEqual(npcs, [['npc', 'Captain Vex', 'loud', 'Runs the docks.'], ['crew', 'Captain Vex', 'Owes us.', ''], ['harm', 'captain vex', '●○○', '']]);
-  assert.deepEqual(parseNpcs(npcs), [{ name: 'Captain Vex', tags: 'loud', notes: 'Runs the docks.', harm: '●○○', crew: 'Owes us.' }]);
+  assert.deepEqual(parseNpcs(npcs), [{ name: 'Captain Vex', tags: 'loud', notes: 'Runs the docks.', harm: '●○○', faction: '', crew: 'Owes us.' }]);
+  npcs = mergeNpc(npcs, 'Captain Vex', { faction: 'Harbor Guild' });
+  assert.equal(parseNpcs(npcs)[0].faction, 'Harbor Guild', 'a shared faction puts the NPC under that World entry');
+  assert.equal(parseNpcs(mergeNpc(npcs, 'Captain Vex', { tags: 'loud, tired' }))[0].faction, 'Harbor Guild', 'left unticked, it stays');
+  assert.equal(parseNpcs(mergeNpc(npcs, 'Captain Vex', { faction: '' }))[0].faction, '');
   assert.deepEqual(parseNpcs([['crew', 'Ghost', 'no npc row', '']]), [], 'only NPCs the GM shared');
 });

@@ -150,7 +150,7 @@ test('a game without a Ship tab offers to set one up from a ship playbook', asyn
 
 test('lore: read, search, add, edit and delete entries', async () => {
   const p = await h.page();
-  await join(p, g1, 'lore.html');
+  await join(p, g1, 'world.html');
   await p.waitForSelector('main .card h2');
   assert.equal(await p.textContent('main .card h2'), 'Gull Harbor');
   assert.equal(await p.$('[data-act="edit"]'), null, 'read-only until signed in');
@@ -164,7 +164,7 @@ test('lore: read, search, add, edit and delete entries', async () => {
   const kind = p.locator('input[data-f="kind"]').nth(1);
   await kind.fill('Rumors');
   await kind.press('Tab');
-  const rows = await until(async () => { const r = await h.tab(g1, 'Lore'); return row(r, 'Rumors', 'The Drowned Bell')?.[2] === '- rings at low tide' && r; });
+  const rows = await until(async () => { const r = await h.tab(g1, 'World'); return row(r, 'Rumors', 'The Drowned Bell')?.[2] === '- rings at low tide' && r; });
   assert.ok(rows, 'new entry saved');
   assert.equal(row(rows, 'place', 'New entry'), undefined);
   await p.click('[data-act="edit"]');
@@ -180,19 +180,19 @@ test('lore: read, search, add, edit and delete entries', async () => {
   await p.waitForSelector('[data-act="rm"][data-i="1"]');
   assert.equal(await p.$eval('[data-f="name"][data-i="1"]', e => e.value), 'The Drowned Bell');
   await sleep(2000);
-  assert.ok(row(await h.tab(g1, 'Lore'), 'Rumors', 'The Drowned Bell'), 'never left the sheet');
+  assert.ok(row(await h.tab(g1, 'World'), 'Rumors', 'The Drowned Bell'), 'never left the sheet');
   await p.click('[data-act="rm"][data-i="1"]');
   await p.click('[data-act="rm"][data-i="1"]');
-  assert.ok(await until(async () => !row(await h.tab(g1, 'Lore'), 'Rumors', 'The Drowned Bell')));
+  assert.ok(await until(async () => !row(await h.tab(g1, 'World'), 'Rumors', 'The Drowned Bell')));
 });
 
 test('lore: someone else\'s edit made while you type shows once you stop', async () => {
   const p = await h.page();
-  await join(p, g2, 'lore.html');
+  await join(p, g2, 'world.html');
   await signIn(p, 'Testa');
   await p.click('[data-act="edit"]');
   await p.locator('input[data-f="name"]').first().click();
-  await h.setTab(g2, 'Lore', [['Kind', 'Name', 'Value', 'Notes', 'Image'], ['place', 'Gull Harbor', 'A sunny port.', 'Sam', '']]);
+  await h.setTab(g2, 'World', [['Kind', 'Name', 'Value', 'Notes', 'Image'], ['place', 'Gull Harbor', 'A sunny port.', 'Sam', '']]);
   await polls(p); // polls bring it while the field has focus: held
   assert.equal(await p.locator('textarea[data-f="value"]').first().inputValue(), 'A rainy port.');
   await p.evaluate(() => document.activeElement.blur());
@@ -369,9 +369,9 @@ test('polls that change nothing leave the page alone: focus in the search box an
   assert.equal(await p.evaluate(() => document.activeElement.closest('.gnav') && document.activeElement.textContent), link);
 });
 
-test('lore page: a picture placed in the Lore tab\'s Image cell shows with its entry', async () => {
+test('lore page: a picture placed in the World tab\'s Image cell shows with its entry', async () => {
   const p = await h.page();
-  await join(p, g1, 'lore.html');
+  await join(p, g1, 'world.html');
   await p.waitForSelector('.card:has-text("Gull Harbor") img');
   assert.ok(await until(() => p.$eval('.card:has-text("Gull Harbor") img', i => i.complete && i.naturalWidth === 32)));
 });

@@ -199,7 +199,7 @@ export function gameTabs({ withCharacter = true } = {}) {
   return {
     Rules: [RULES_HEADER, ...rules],
     System: [SYSTEM_HEADER, ...system],
-    Lore: [[...HEADER, 'Image'], ['place', 'Gull Harbor', 'A rainy port.', 'Sam', pic(IMAGES.level1)]],
+    World: [[...HEADER, 'Image'], ['place', 'Gull Harbor', 'A rainy port.', 'Sam', pic(IMAGES.level1)]],
     GM: [HEADER, ['npc', 'Captain Vex', 'jumpy, loud', 'Owes the crew money.'], ['secret', 'Twist', 'The map is fake.', '']],
     Ship: [HEADER, ...sampleShip],
     Map: [MAP_HEADER, ...mapRows()],
